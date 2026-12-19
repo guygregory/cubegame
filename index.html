@@ -1,81 +1,136 @@
 <!doctype html>
 <html lang="en">
-
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23111111'/%3E%3Cpath d='M8 8h16v16H8z' fill='%23ffffff'/%3E%3Cpath d='M8 13.33h16M8 18.67h16M13.33 8v16M18.67 8v16' stroke='%23111111' stroke-width='1.5'/%3E%3C/svg%3E" />
-  <title>gan-cube-sample</title>
-</head>
-
-<body>
-
-  <!-- Hamburger menu toggle -->
-  <button id="menu-toggle" aria-label="Toggle menu">&#9776;</button>
-
-  <!-- Left-side fly-out panel -->
-  <div id="sidebar" class="sidebar">
-    <div class="sidebar-header">
-      <span>Settings</span>
-      <button id="sidebar-close" aria-label="Close menu">&times;</button>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#080920" />
+    <meta name="description" content="Turn your GAN smart cube to the beat. Match the moves on the neon highway in CubeGame, a browser rhythm arcade game." />
+    <link rel="icon" type="image/svg+xml" href="/src/screens/icon.svg" />
+    <title>CubeGame — Rhythm Arcade</title>
+  </head>
+  <body data-screen="home">
+    <div id="stage" aria-hidden="true">
+      <canvas id="sky"></canvas>
+      <canvas id="spectrum"></canvas>
     </div>
+    <header>
+      <button id="connection" class="status" data-action="device"><i></i><span>Not connected</span></button>
+      <div class="tools">
+        <button class="square" data-action="mute" data-icon="sound" aria-label="Mute sound"></button>
+        <button class="square" data-action="settings" data-icon="settings" aria-label="Settings"></button>
+      </div>
+    </header>
 
-    <div class="help">
-      Scramble cube to arbitrary state then press SPACE or touch Cube
-      to activate basic solving timer
-    </div>
+    <main>
+      <section id="home" aria-label="CubeGame">
+        <h1><img src="/src/screens/logo.svg" alt="CubeGame" /></h1>
+        <div class="platform" aria-hidden="true">
+          <svg viewBox="0 0 480 78" fill="none">
+            <defs>
+              <linearGradient id="neon">
+                <stop stop-color="#03ebff"/><stop offset=".5" stop-color="#996aff"/><stop offset="1" stop-color="#ff30c5"/>
+              </linearGradient>
+            </defs>
+            <g stroke="url(#neon)">
+              <ellipse cx="240" cy="39" rx="232" ry="37" stroke-width="1" opacity=".62"/>
+              <ellipse cx="240" cy="39" rx="212" ry="33" stroke-width="4" stroke-dasharray="94 9 5 7 15 24"/>
+              <ellipse cx="240" cy="39" rx="194" ry="28" stroke-width="2"/>
+              <ellipse cx="240" cy="39" rx="167" ry="23" stroke-dasharray="2 6" stroke-width="4"/>
+              <ellipse cx="240" cy="39" rx="136" ry="18" stroke-width="2"/>
+            </g>
+            <ellipse cx="240" cy="39" rx="194" ry="28" stroke="#fff" stroke-width="1" opacity=".9"/>
+          </svg>
+        </div>
+        <canvas id="hero" aria-hidden="true"></canvas>
+        <div class="home-controls">
+          <button class="primary" id="start" data-action="connect"><span data-icon="bluetooth"></span>Connect Cube</button>
+          <nav>
+            <button class="text-btn" data-action="help"><span data-icon="help"></span>How to play</button>
+            <span class="divider"></span>
+            <button class="text-btn" data-action="songs"><span data-icon="tracks"></span>Tracks</button>
+          </nav>
+        </div>
+      </section>
 
-    <div class="controls">
-      <button id="connect">Connect</button>
-      <button id="reset-state">Reset State</button>
-      <button id="reset-gyro">Reset Gyro</button>
-    </div>
+      <section id="grip" hidden aria-labelledby="grip-heading">
+        <div class="shell grip-shell">
+          <div>
+            <p class="eyebrow">Cube connected</p>
+            <h2 id="grip-heading">Grip check</h2>
+            <p>White center on top, green center facing you.<br>Keep this grip throughout the song.</p>
+          </div>
+          <canvas id="live" aria-label="Live cube"></canvas>
+          <div>
+            <div id="grip-steps">
+              <span>R ↻</span><span data-icon="next"></span><span>R′ ↺</span>
+            </div>
+            <p id="grip-message" aria-live="polite"></p>
+            <button class="primary" data-action="songs" id="grip-next">Skip check</button>
+          </div>
+        </div>
+      </section>
 
-    <div class="info">
-      <label for="deviceName">Device Name</label>
-      <input id="deviceName" type="text" readonly value="- n/a -">
+      <section id="songs" hidden aria-labelledby="song-heading">
+        <div class="shell songs-shell">
+          <h2 id="song-heading">Select track</h2>
+          <div id="covers" role="group" aria-label="Tracks"></div>
+          <div class="levels" role="group" aria-label="Difficulty">
+            <button data-level="easy" aria-pressed="true">Easy</button>
+            <button data-level="hard" aria-pressed="false">Hard</button>
+          </div>
+          <p id="level-details"></p>
+          <div class="actions">
+            <button class="secondary" data-action="preview"><span data-icon="wave"></span>Preview</button>
+            <button class="primary" data-action="play" id="play">Connect Cube</button>
+          </div>
+          <button class="text-btn" data-action="home"><span data-icon="back"></span>Back</button>
+        </div>
+      </section>
 
-      <label for="deviceMAC">Device MAC</label>
-      <input id="deviceMAC" type="text" readonly value="- n/a -">
+      <section id="playfield" hidden aria-label="Rhythm highway">
+        <canvas id="highway"></canvas>
+        <div class="hud" aria-label="Game information">
+          <div class="brand">
+            <img src="/src/screens/logo.svg" alt="CubeGame">
+            <span id="level"></span>
+          </div>
+          <div class="now-playing">
+            <strong id="song"></strong>
+            <div class="timeline"><div id="progress"></div></div>
+          </div>
+          <div class="score">
+            <span id="preview-tag" hidden>Preview</span>
+            <strong id="points"></strong>
+          </div>
+          <div class="accuracy readout"><span>Accuracy</span><strong id="percent">—</strong></div>
+          <div class="combo readout"><span>Combo</span><strong id="combo">0</strong><b id="multiplier"></b></div>
+          <div id="judgement"></div>
+          <div id="countdown"></div>
+          <div class="status" id="live-status"><i></i><span></span></div>
+          <button class="square" data-action="pause" id="pause" data-icon="pause" aria-label="Pause"></button>
+        </div>
+      </section>
 
-      <label for="hardwareName">Hardware Name</label>
-      <input id="hardwareName" type="text" readonly value="- n/a -">
-
-      <label for="hardwareVersion">Hardware Version</label>
-      <input id="hardwareVersion" type="text" readonly value="- n/a -">
-
-      <label for="softwareVersion">Software Version</label>
-      <input id="softwareVersion" type="text" readonly value="- n/a -">
-
-      <label for="productDate">Product Date</label>
-      <input id="productDate" type="text" readonly value="- n/a -">
-
-      <label for="gyroSupported">Gyro Supported</label>
-      <input id="gyroSupported" type="text" readonly value="- n/a -">
-
-      <label for="batteryLevel">Battery</label>
-      <input id="batteryLevel" type="text" readonly value="- n/a -">
-
-      <label for="skew">Clock Skew</label>
-      <input id="skew" type="text" readonly value="- n/a -">
-
-      <label for="quaternion">Quaternion</label>
-      <input id="quaternion" type="text" readonly value="- n/a -">
-
-      <label for="velocity">Angular Velocity</label>
-      <input id="velocity" type="text" readonly value="- n/a -">
-    </div>
-  </div>
-  <div id="sidebar-overlay" class="sidebar-overlay"></div>
-
-  <!-- Main centred content -->
-  <div id="app">
-    <div id="cube"></div>
-    <div id="timer">0:00.000</div>
-  </div>
-
-  <script type="module" src="/src/index.ts"></script>
-
-</body>
-
+      <section id="results" hidden aria-labelledby="result-heading">
+        <div class="shell results-shell">
+          <div class="card">
+            <p class="eyebrow" id="result-track"></p>
+            <h2 id="result-heading">Track complete</h2>
+            <div id="grade"></div>
+            <strong id="result-score"></strong>
+            <div id="result-stats"></div>
+            <div class="actions">
+              <button class="secondary" data-action="songs"><span data-icon="tracks"></span>Tracks</button>
+              <button class="primary" data-action="play" id="again"><span data-icon="replay"></span>Play again</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <dialog aria-labelledby="modal-title">
+      <div class="card" id="modal"></div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+    <script type="module" src="/src/index.ts"></script>
+  </body>
 </html>

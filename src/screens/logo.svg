@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-97 -10 986 148" role="img" aria-label="CubeGame">
+  <defs>
+    <linearGradient id="ice" x2="0" y2="1">
+      <stop stop-color="#ffffff"/><stop offset=".43" stop-color="#e3f8ff"/>
+      <stop offset=".47" stop-color="#c9f4ff"/><stop offset="1" stop-color="#49dfff"/>
+    </linearGradient>
+    <linearGradient id="candy" x2="0" y2="1">
+      <stop stop-color="#ffb2ed"/><stop offset=".43" stop-color="#ff62c8"/>
+      <stop offset=".48" stop-color="#ff48b5"/><stop offset="1" stop-color="#fc1378"/>
+    </linearGradient>
+    <linearGradient id="edge" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset=".4" stop-color="#ffffffaa"/>
+      <stop offset="1" stop-color="#ffffff77"/>
+    </linearGradient>
+    <path id="cube" d="M18 0H88V24H33L28 29V70L34 76H88V100H17L0 83V18Z
+      M94 0H122V71L127 76H149L154 71V0H182V82L164 100H112L94 82Z
+      M189 0H264L280 16V41L270 50L280 60V84L264 100H189Z
+      M216 22V39H249L253 35V26L249 22Z M216 60V78H249L253 74V64L249 60Z
+      M287 0H367V23H314V39H359V60H314V77H367V100H287Z" fill-rule="evenodd"/>
+    <path id="game" d="M399 0H472V23H413L408 28V71L413 77H445V61H425V41H472V100H398L380 82V19Z
+      M479 100V18L497 0H554L572 18V100H544V71H507V100Z M507 49H544V28L539 23H512L507 28Z
+      M579 100V0H610L634 41L658 0H689V100H662V43L641 78H627L606 43V100Z
+      M696 0H776V23H723V39H768V60H723V77H776V100H696Z" fill-rule="evenodd"/>
+    <path id="wings" d="M-90 24H-13V36H-77Z M-67 47H-13V59H-54Z M-44 70H-13V82H-31Z"/>
+    <path id="shine" d="M0 -14Q1 -1 21 0Q1 1 0 14Q-1 1 -21 0Q-1 -1 0 -14Z"/>
+  </defs>
+  <g transform="translate(20 6) skewX(-12)" stroke-linejoin="round">
+    <g stroke="#080726" stroke-width="13" transform="translate(0 12)">
+      <use href="#cube"/><use href="#game"/>
+    </g>
+    <use href="#wings" fill="#1de7ff"/>
+    <use href="#wings" transform="translate(776) scale(-1 1)" fill="#ff389d"/>
+    <g stroke-width="4" transform="translate(0 9)">
+      <use href="#cube" fill="#1660d7" stroke="#1660d7"/>
+      <use href="#game" fill="#a00674" stroke="#a00674"/>
+    </g>
+    <g stroke="#080931" stroke-width="5">
+      <use href="#cube"/><use href="#game"/>
+    </g>
+    <g stroke="url(#edge)" stroke-width="2">
+      <use href="#cube" fill="url(#ice)"/><use href="#game" fill="url(#candy)"/>
+    </g>
+    <g fill="white">
+      <use href="#shine" x="62" y="1"/>
+      <use href="#shine" x="586" y="1"/>
+      <use href="#shine" x="747" y="99"/>
+    </g>
+  </g>
+</svg>

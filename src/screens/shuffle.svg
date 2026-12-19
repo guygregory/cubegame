@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  <defs>
+    <linearGradient id="sky" x2=".3" y2="1">
+      <stop stop-color="#080a35"/><stop offset=".68" stop-color="#008ceb"/><stop offset="1" stop-color="#1becfa"/>
+    </linearGradient>
+    <linearGradient id="ice" x2=".7" y2="1">
+      <stop stop-color="#03e4ff"/><stop offset=".48" stop-color="#fcffff"/><stop offset="1" stop-color="#89f8ff"/>
+    </linearGradient>
+    <linearGradient id="blue" x2=".3" y2="1">
+      <stop stop-color="#00d9ff"/><stop offset="1" stop-color="#0046fa"/>
+    </linearGradient>
+    <linearGradient id="purple" x2="0" y2="1">
+      <stop stop-color="#7b44ff"/><stop offset="1" stop-color="#230091"/>
+    </linearGradient>
+    <g id="disc">
+      <path d="m0-52 119 52L0 52-119 0Z" fill="url(#ice)"/>
+      <path d="m-119 0 119 52v43l-119-54Z" fill="url(#blue)"/>
+      <path d="m119 0-119 52v43l119-54Z" fill="url(#purple)"/>
+      <path d="m0 95v-43l119-52M0 52-119 0" fill="none" stroke="#c4ffff" stroke-width="2"/>
+    </g>
+    <path id="glint" fill="#fff" d="M0-21Q1-1 15 0Q1 1 0 21Q-1 1-15 0Q-1-1 0-21"/>
+  </defs>
+  <rect width="400" height="400" fill="url(#sky)"/>
+  <g transform="rotate(-28 200 200)" stroke="#6effff">
+    <path opacity=".45" d="M-100 46H500M-100 92H500M-100 120H500M-100 142H500M-100 160H500M-100 248H500M-100 277H500M-100 312H500M-100 360H500"/>
+    <path stroke-width="5" d="M-10 138H75M320 243H390M38 308H120M370 87H480M220 43H309"/>
+    <path stroke-width="19" opacity=".24" d="M-50 31H190M243 324H510M350 181H482M-100 227H101"/>
+  </g>
+  <circle cx="200" cy="200" r="148" fill="#0066ff" opacity=".5" stroke="#7fffff" stroke-width="2"/>
+  <circle cx="200" cy="200" r="164" fill="none" stroke="#7fffff" stroke-width="1" stroke-dasharray="2 8"/>
+  <g transform="translate(200 168) rotate(-14)">
+    <use href="#disc" y="78"/><use href="#disc" x="-24" y="10"/><use href="#disc" x="10" y="-60"/>
+    <use href="#glint" x="-66" y="-42"/><use href="#glint" x="112" y="81"/>
+  </g>
+  <use href="#glint" x="48" y="89"/><use href="#glint" x="338" y="126"/><use href="#glint" x="89" y="309"/>
+</svg>

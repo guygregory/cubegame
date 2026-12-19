@@ -1,387 +1,326 @@
-
+import '@fontsource/saira/latin-900-italic.css'
+import '@fontsource/saira/latin-900.css'
+import '@fontsource/space-grotesk/latin-500.css'
+import '@fontsource/space-grotesk/latin-700.css'
 import './style.css'
 
-import $ from 'jquery';
-import { Subscription, interval } from 'rxjs';
-import { TwistyPlayer } from 'cubing/twisty';
-import { experimentalSolve3x3x3IgnoringCenters } from 'cubing/search';
+import { Sound } from './audio/sound.ts'
+import { connectGanCube } from 'gan-web-bluetooth'
+import { Cube, macAddress } from './bluetooth/cube.ts'
+import { chartFor, songs } from './charts/songs.ts'
+import { beatTime, type Difficulty, type SongChart } from './game/model.ts'
+import { Round, type Feedback } from './game/round.ts'
+import { CubeView } from './rendering/cube.ts'
+import { Highway } from './rendering/highway.ts'
+import { Stage } from './rendering/stage.ts'
+import * as ui from './screens/ui.ts'
+import { el, write, type Panel } from './screens/ui.ts'
 
-import * as THREE from 'three';
-
-import {
-  now,
-  connectGanCube,
-  GanCubeConnection,
-  GanCubeEvent,
-  GanCubeMove,
-  MacAddressProvider,
-  makeTimeFromTimestamp,
-  cubeTimestampCalcSkew,
-  cubeTimestampLinearFit
-} from 'gan-web-bluetooth';
-
-import { faceletsToPattern, patternToFacelets } from './utils';
-
-const SOLVED_STATE = "UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB";
-
-var twistyPlayer = new TwistyPlayer({
-  puzzle: '3x3x3',
-  visualization: '3D',
-  alg: '',
-  experimentalSetupAnchor: 'start',
-  background: 'none',
-  controlPanel: 'none',
-  hintFacelets: 'none',
-  experimentalDragInput: 'none',
-  cameraLatitude: 0,
-  cameraLongitude: 0,
-  cameraLatitudeLimit: 0,
-  tempoScale: 5
-});
-twistyPlayer.experimentalFaceletScale = 0.985;
-
-$('#cube').append(twistyPlayer);
-
-var conn: GanCubeConnection | null;
-var lastMoves: GanCubeMove[] = [];
-var solutionMoves: GanCubeMove[] = [];
-
-var twistyScene: THREE.Scene;
-var twistyVantage: any;
-var materialsPatched = false;
-
-const HOME_ORIENTATION = new THREE.Quaternion().setFromEuler(new THREE.Euler(15 * Math.PI / 180, -20 * Math.PI / 180, 0));
-var cubeQuaternion: THREE.Quaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(30 * Math.PI / 180, -30 * Math.PI / 180, 0));
-
-// ── GAN i4 appearance: rounded stickers, custom colours, gray body ──
-
-// Rounded-rectangle alpha texture for sticker corners
-// radii: single number or [top-left, top-right, bottom-right, bottom-left]
-function makeRoundedAlpha(radii: number | number[]): THREE.CanvasTexture {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size; canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, size, size);
-  ctx.fillStyle = 'white';
-  ctx.beginPath();
-  ctx.roundRect(0, 0, size, size, radii);
-  ctx.fill();
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.needsUpdate = true;
-  return tex;
-}
-const R_SHARP = 14, R_CENTER = 80;
-const stickerAlphaMap    = makeRoundedAlpha(R_SHARP);                           // corner cubies — sharper corners
-const centerAlphaMap     = makeRoundedAlpha(R_CENTER);                          // center tiles — all corners rounded more
-// Edge stickers: the side adjacent to the center gets center-level rounding.
-// In cubie-local space, Y-sticker's top faces center; Z-sticker's bottom faces center.
-const edgeAlphaTopMap    = makeRoundedAlpha([R_CENTER, R_CENTER, R_SHARP, R_SHARP]); // top corners rounded more
-const edgeAlphaBottomMap = makeRoundedAlpha([R_SHARP, R_SHARP, R_CENTER, R_CENTER]); // bottom corners rounded more
-
-// Custom face colours for the GAN i4
-const CUSTOM_FACE_COLORS: Record<string, THREE.Color> = {
-  U: new THREE.Color(0xeeeeee), D: new THREE.Color(0xfcfb58),
-  F: new THREE.Color(0x00cf27), B: new THREE.Color(0x4a6ff6),
-  R: new THREE.Color(0xf75e5d), L: new THREE.Color(0xf9932d),
-};
-
-const GAN_BODY_COLOR = new THREE.Color(0x8a8a8a);
-
-// Identify which cube face a sticker material belongs to by its default colour.
-// Cube3D default colours (after linear→sRGB conversion applied by the library):
-//   U=white  R≈1 G≈1 B≈1   |  D=yellow R≈1 G≈1 B≈0
-//   R=red    R≈1 G≈0 B≈0   |  L=orange R≈1 G≈.7 B≈0
-//   F=green  R≈0 G≈1 B≈0   |  B=blue   R≈.4 G≈.6 B≈1
-function matchFace(c: THREE.Color): string | null {
-  const { r, g, b } = c;
-  if (r > 0.9 && g > 0.9 && b > 0.9) return 'U';
-  if (r > 0.9 && g > 0.9 && b < 0.1) return 'D';
-  if (r > 0.9 && g < 0.15 && b < 0.15) return 'R';
-  if (r < 0.15 && g > 0.9 && b < 0.15) return 'F';
-  if (r > 0.9 && g > 0.4 && g < 0.85 && b < 0.1) return 'L';
-  if (b > 0.9 && r < 0.5) return 'B';
-  return null;
+interface Session {
+  chart: SongChart
+  round: Round
+  preview: boolean
+  start: number
+  end: number
+  pausedAt?: number
 }
 
-function applyGanFinish(obj: THREE.Object3D) {
-  const patched = new Set<THREE.MeshBasicMaterial>();
-  obj.traverse((child) => {
-    if (!('geometry' in child) || !('material' in child)) return;
-    const mesh = child as THREE.Mesh;
-    const mat = mesh.material as THREE.MeshBasicMaterial;
-    if (!mat?.isMaterial || mat.visible === false || !('color' in mat)) return;
+let panel: Panel = 'home'
+let song = songs[0]
+let level: Difficulty = 'easy'
+let gripStep = 0
+let session: Session | undefined
+let busy = false
+let offset = 0
+let reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
 
-    // Foundation (body) pieces — black → gray
-    if (mat.color.getHex() === 0x000000) {
-      mat.color.copy(GAN_BODY_COLOR);
-      return;
-    }
+const sound = new Sound()
+const model = new CubeView()
+const stage = new Stage(el('#sky'), el('#spectrum'))
+const highway = new Highway(el('#highway'))
+const hero = el<HTMLCanvasElement>('#hero')
+const live = el<HTMLCanvasElement>('#live')
+const dialog = el<HTMLDialogElement>('dialog')
+const progress = el('#progress')
+const simulate = import.meta.env.DEV && new URLSearchParams(location.search).has('sim')
 
-    // Shared sticker materials — recolour + add rounded-corner alpha
-    if (patched.has(mat)) return;
-    const face = matchFace(mat.color);
-    if (face && CUSTOM_FACE_COLORS[face]) {
-      mat.color.copy(CUSTOM_FACE_COLORS[face]);
-      mat.alphaMap = stickerAlphaMap;
-      mat.transparent = true;
-      mat.alphaTest = 0.5;
-      mat.needsUpdate = true;
-      patched.add(mat);
+const cube = new Cube({
+  faces: state => model.reset(state),
+  gyro: orientation => {
+    if (panel === 'grip') model.orient(orientation)
+  },
+  turn(input, recovered) {
+    const { move, timestampMs } = input
+    model.turn(move, panel === 'grip' && !reduced)
+    if (recovered) return
+    if (panel === 'grip' && gripStep < 2) {
+      gripStep = gripStep === 1 && move === "R'" ? 2 : move === 'R' ? 1 : 0
+      ui.grip(gripStep, move)
     }
-  });
-
-  // Center tiles get extra rounding.
-  // Scene → Object3D → Groups. Center cubies have 3 children
-  // (1 foundation + 1 sticker + 1 hint), edges have 5, corners have 7.
-  obj.traverse((group) => {
-    if (!group.children || group.children.length !== 3) return;
-    // Apply rounder alpha to sticker (pos=0.50) — not the hint (pos=1.45)
-    for (const c of group.children) {
-      if (!('geometry' in c) || !('material' in c)) continue;
-      const mesh = c as THREE.Mesh;
-      if (mesh.position.length() < 0.3 || mesh.position.length() > 0.6) continue;
-      const oldMat = mesh.material as THREE.MeshBasicMaterial;
-      if (!oldMat?.alphaMap || oldMat.alphaMap === centerAlphaMap) continue;
-      const centerMat = oldMat.clone();
-      centerMat.alphaMap = centerAlphaMap;
-      centerMat.needsUpdate = true;
-      mesh.material = centerMat;
-    }
-  });
-
-  // Edge stickers: round the 2 corners on the side adjacent to the center.
-  // In cubie-local space every edge has sticker Y at (0,0.50,0) and sticker Z at (0,0,0.50).
-  // Y-sticker's center-facing side is its TOP; Z-sticker's center-facing side is its BOTTOM.
-  obj.traverse((group) => {
-    if (!group.children || group.children.length !== 5) return;
-    for (const c of group.children) {
-      if (!('geometry' in c) || !('material' in c)) continue;
-      const mesh = c as THREE.Mesh;
-      const posLen = mesh.position.length();
-      if (posLen < 0.3 || posLen > 0.6) continue; // skip foundation & hints
-      const oldMat = mesh.material as THREE.MeshBasicMaterial;
-      if (!oldMat?.alphaMap) continue;
-      const isYSticker = mesh.position.y > 0.3;   // (0, 0.50, 0)
-      const edgeMat = oldMat.clone();
-      edgeMat.alphaMap = isYSticker ? edgeAlphaTopMap : edgeAlphaBottomMap;
-      edgeMat.needsUpdate = true;
-      mesh.material = edgeMat;
-    }
-  });
-}
-
-async function amimateCubeOrientation() {
-  if (!twistyScene || !twistyVantage) {
-    var vantageList = await twistyPlayer.experimentalCurrentVantages();
-    twistyVantage = [...vantageList][0];
-    twistyScene = await twistyVantage.scene.scene();
-  }
-  if (!materialsPatched && twistyScene.children.length > 0) {
-    applyGanFinish(twistyScene);
-    materialsPatched = true;
-  }
-  twistyScene.quaternion.slerp(cubeQuaternion, 0.25);
-  twistyVantage.render();
-  requestAnimationFrame(amimateCubeOrientation);
-}
-requestAnimationFrame(amimateCubeOrientation);
-
-var basis: THREE.Quaternion | null;
-
-async function handleGyroEvent(event: GanCubeEvent) {
-  if (event.type == "GYRO") {
-    let { x: qx, y: qy, z: qz, w: qw } = event.quaternion;
-    let quat = new THREE.Quaternion(qx, qz, -qy, qw).normalize();
-    if (!basis) {
-      basis = quat.clone().conjugate();
-    }
-    cubeQuaternion.copy(quat.premultiply(basis).premultiply(HOME_ORIENTATION));
-    $('#quaternion').val(`x: ${qx.toFixed(3)}, y: ${qy.toFixed(3)}, z: ${qz.toFixed(3)}, w: ${qw.toFixed(3)}`);
-    if (event.velocity) {
-      let { x: vx, y: vy, z: vz } = event.velocity;
-      $('#velocity').val(`x: ${vx}, y: ${vy}, z: ${vz}`);
-    }
-  }
-}
-
-async function handleMoveEvent(event: GanCubeEvent) {
-  if (event.type == "MOVE") {
-    if (timerState == "READY") {
-      setTimerState("RUNNING");
-    }
-    twistyPlayer.experimentalAddMove(event.move, { cancel: false });
-    lastMoves.push(event);
-    if (timerState == "RUNNING") {
-      solutionMoves.push(event);
-    }
-    if (lastMoves.length > 256) {
-      lastMoves = lastMoves.slice(-256);
-    }
-    if (lastMoves.length > 10) {
-      var skew = cubeTimestampCalcSkew(lastMoves);
-      $('#skew').val(skew + '%');
-    }
-  }
-}
-
-var cubeStateInitialized = false;
-
-async function handleFaceletsEvent(event: GanCubeEvent) {
-  if (event.type == "FACELETS" && !cubeStateInitialized) {
-    if (event.facelets != SOLVED_STATE) {
-      var kpattern = faceletsToPattern(event.facelets);
-      var solution = await experimentalSolve3x3x3IgnoringCenters(kpattern);
-      var scramble = solution.invert();
-      twistyPlayer.alg = scramble;
+    if (!session || session.preview || session.pausedAt !== undefined) return
+    const { elapsed, position } = sound.clock(timestampMs)
+    if (elapsed < 0) return
+    const feedback = session.round.turn(move, position - offset)
+    if (feedback) respond(feedback, position)
+  },
+  disconnected() {
+    ui.device('')
+    if (session && !session.preview) {
+      if (session.pausedAt !== undefined) ui.paused(false)
+      else pause()
     } else {
-      twistyPlayer.alg = '';
+      if (panel === 'grip') show('home')
+      if (!busy && dialog.open) ui.close()
+      ui.toast('Cube disconnected')
     }
-    cubeStateInitialized = true;
-    console.log("Initial cube state is applied successfully", event.facelets);
-  }
+  },
+})
+
+function select() {
+  ui.selection(song, level, chartFor(song, level).notes.length)
 }
 
-function handleCubeEvent(event: GanCubeEvent) {
-  if (event.type != "GYRO")
-    console.log("GanCubeEvent", event);
-  if (event.type == "GYRO") {
-    handleGyroEvent(event);
-  } else if (event.type == "MOVE") {
-    handleMoveEvent(event);
-  } else if (event.type == "FACELETS") {
-    handleFaceletsEvent(event);
-  } else if (event.type == "HARDWARE") {
-    $('#hardwareName').val(event.hardwareName || '- n/a -');
-    $('#hardwareVersion').val(event.hardwareVersion || '- n/a -');
-    $('#softwareVersion').val(event.softwareVersion || '- n/a -');
-    $('#productDate').val(event.productDate || '- n/a -');
-    $('#gyroSupported').val(event.gyroSupported ? "YES" : "NO");
-  } else if (event.type == "BATTERY") {
-    $('#batteryLevel').val(event.batteryLevel + '%');
-  } else if (event.type == "DISCONNECT") {
-    twistyPlayer.alg = '';
-    $('.info input').val('- n/a -');
-    $('#connect').html('Connect');
+function show(next: Panel) {
+  panel = next
+  if (next !== 'playfield') {
+    sound.stop()
+    session = undefined
   }
+  if (next === 'grip') {
+    model.center()
+    gripStep = 0
+    ui.grip(0)
+  }
+  if (next === 'songs') select()
+  ui.show(next)
 }
 
-const customMacAddressProvider: MacAddressProvider = async (device, isFallbackCall): Promise<string | null> => {
-  if (isFallbackCall) {
-    return prompt('Unable do determine cube MAC address!\nPlease enter MAC address manually:');
-  } else {
-    return typeof device.watchAdvertisements == 'function' ? null :
-      prompt('Seems like your browser does not support Web Bluetooth watchAdvertisements() API. Enable following flag in Chrome:\n\nchrome://flags/#enable-experimental-web-platform-features\n\nor enter cube MAC address manually:');
+async function connect() {
+  if (busy) return
+  if (cube.name) return show('songs')
+  if (!simulate && !navigator.bluetooth) {
+    ui.problem('Bluetooth unavailable', window.isSecureContext
+      ? 'Pairing needs Web Bluetooth. Use Chrome or Edge on a supported desktop, or Chrome on Android. You can still preview the tracks here.'
+      : 'Bluetooth requires a secure page. Open this game over HTTPS or on localhost.', !!session)
+    return
   }
-};
-
-$('#reset-state').on('click', async () => {
-  await conn?.sendCubeCommand({ type: "REQUEST_RESET" });
-  twistyPlayer.alg = '';
-});
-
-$('#reset-gyro').on('click', async () => {
-  basis = null;
-});
-
-$('#connect').on('click', async () => {
-  if (conn) {
-    conn.disconnect();
-    conn = null;
-  } else {
-    conn = await connectGanCube(customMacAddressProvider);
-    conn.events$.subscribe(handleCubeEvent);
-    await conn.sendCubeCommand({ type: "REQUEST_HARDWARE" });
-    await conn.sendCubeCommand({ type: "REQUEST_FACELETS" });
-    await conn.sendCubeCommand({ type: "REQUEST_BATTERY" });
-    $('#deviceName').val(conn.deviceName);
-    $('#deviceMAC').val(conn.deviceMAC);
-    $('#connect').html('Disconnect');
-  }
-});
-
-var timerState: "IDLE" | "READY" | "RUNNING" | "STOPPED" = "IDLE";
-
-function setTimerState(state: typeof timerState) {
-  timerState = state;
-  switch (state) {
-    case "IDLE":
-      stopLocalTimer();
-      $('#timer').hide();
-      break;
-    case 'READY':
-      setTimerValue(0);
-      $('#timer').show();
-      $('#timer').css('color', '#0f0');
-      break;
-    case 'RUNNING':
-      solutionMoves = [];
-      startLocalTimer();
-      $('#timer').css('color', '#999');
-      break;
-    case 'STOPPED':
-      stopLocalTimer();
-      $('#timer').css('color', '#fff');
-      var fittedMoves = cubeTimestampLinearFit(solutionMoves);
-      var lastMove = fittedMoves.slice(-1).pop();
-      setTimerValue(lastMove ? lastMove.cubeTimestamp! : 0);
-      break;
-  }
-}
-
-twistyPlayer.experimentalModel.currentPattern.addFreshListener(async (kpattern) => {
-  var facelets = patternToFacelets(kpattern);
-  if (facelets == SOLVED_STATE) {
-    if (timerState == "RUNNING") {
-      setTimerState("STOPPED");
+  busy = true
+  ui.busy('Pairing cube', 'Wake your GAN cube with a turn, then choose it in the Bluetooth picker.')
+  try {
+    if (import.meta.env.DEV && simulate) {
+      await cube.connect((await import('./bluetooth/simulator.ts')).simulator)
+    } else {
+      await cube.connect(() => connectGanCube(macAddress))
     }
-    twistyPlayer.alg = '';
-  }
-});
-
-function setTimerValue(timestamp: number) {
-  let t = makeTimeFromTimestamp(timestamp);
-  $('#timer').html(`${t.minutes}:${t.seconds.toString(10).padStart(2, '0')}.${t.milliseconds.toString(10).padStart(3, '0')}`);
-}
-
-var localTimer: Subscription | null = null;
-function startLocalTimer() {
-  var startTime = now();
-  localTimer = interval(30).subscribe(() => {
-    setTimerValue(now() - startTime);
-  });
-}
-
-function stopLocalTimer() {
-  localTimer?.unsubscribe();
-  localTimer = null;
-}
-
-function activateTimer() {
-  if (timerState == "IDLE" && conn) {
-    setTimerState("READY");
-  } else {
-    setTimerState("IDLE");
+    ui.device(cube.name)
+    if (session) {
+      write('#live-status span', cube.name)
+      ui.paused(true)
+    } else show('grip')
+  } catch (error) {
+    if (error instanceof DOMException && ['NotFoundError', 'AbortError'].includes(error.name)) {
+      closeModal()
+    } else {
+      const message = error instanceof Error && !(error instanceof DOMException) ? error.message
+        : 'Check that Bluetooth is enabled and your cube is awake and disconnected from other apps. Then try again.'
+      ui.problem('Pairing failed', message, !!session)
+    }
+  } finally {
+    busy = false
   }
 }
 
-$(document).on('keydown', (event) => {
-  if (event.which == 32) {
-    event.preventDefault();
-    activateTimer();
+async function play(preview = false, resume = false) {
+  if (busy) return
+  if (!preview && !cube.name) return connect()
+  busy = true
+  ui.busy('Loading track', song.title)
+  try {
+    const unlocked = sound.unlock()
+    const fonts = document.fonts.load('900 100px Saira')
+    const [buffer] = await Promise.all([sound.load(song), unlocked, fonts])
+    if (!preview && !cube.name) {
+      if (session) ui.paused(false)
+      else ui.problem('Cube disconnected', 'Reconnect to start playing.', false)
+      return
+    }
+    if (document.hidden) return closeModal()
+    const chart = chartFor(song, level)
+    const start = preview ? beatTime(chart, song.previewBeat - 4) : 0
+    const end = preview ? beatTime(chart, song.previewBeat + 32) : song.endMs
+    if (preview) chart.notes = chart.notes.filter(n => n.beat >= song.previewBeat && beatTime(chart, n.beat) < end)
+    const current = resume && session ? session : { chart, round: new Round(chart), start, end, preview }
+    sound.play(buffer, current.pausedAt ?? start, end, 60000 / chart.bpm, !preview)
+    delete current.pausedAt
+    session = current
+    sampleStart = frames = 0
+    conserve = false
+    highway.reset()
+    ui.prepareHud(song, level, preview, cube.name)
+    ui.stats(current.round)
+    show('playfield')
+  } catch {
+    ui.problem('Track unavailable', 'Could not start the song. Check your connection and browser audio settings, then try again.', !!session)
+  } finally {
+    busy = false
   }
-});
-
-$("#cube").on('touchstart', () => {
-  activateTimer();
-});
-
-// ── Sidebar fly-out toggle ──────────────────
-function toggleSidebar(open: boolean) {
-  $('#sidebar').toggleClass('open', open);
-  $('#sidebar-overlay').toggleClass('open', open);
 }
 
-$('#menu-toggle').on('click', () => toggleSidebar(true));
-$('#sidebar-close').on('click', () => toggleSidebar(false));
-$('#sidebar-overlay').on('click', () => toggleSidebar(false));
+function pause() {
+  if (!session || session.pausedAt !== undefined) return
+  if (session.preview) return show('songs')
+  const { position, from } = sound.clock()
+  session.pausedAt = Math.min(session.end - 1, Math.max(from, position))
+  sound.stop()
+  ui.paused(!!cube.name)
+}
+
+function respond(event: Feedback, time: number) {
+  if (!session) return
+  highway.feedback(event, time, reduced, offset)
+  ui.stats(session.round)
+  ui.feedback(event, reduced, session.round.combo)
+  if (event.judgement !== 'miss' && event.judgement !== 'wrong') sound.hit(event.judgement === 'perfect')
+}
+
+function update(current: Session, time: number, elapsed: number) {
+  const { round, chart, preview, start, end } = current
+  const beatMs = 60000 / chart.bpm
+  if (time >= end) {
+    if (preview) return show('songs')
+    round.advance(end)
+    ui.results(song, level, round)
+    return show('results')
+  }
+  let countdown = ''
+  if (!preview && elapsed < 0) countdown = ['GO!', '1', '2', '3'][Math.min(3, Math.floor(-elapsed / beatMs))]
+  write('#countdown', countdown)
+  if (elapsed >= 0) {
+    if (preview) {
+      // Watch-only excerpt. It cannot generate a score or accept turns.
+      while (round.notes[round.index]?.time <= time) {
+        const note = round.notes[round.index++]
+        highway.feedback({ judgement: 'perfect', move: note.move, delta: 0 }, note.time, reduced)
+      }
+    } else {
+      const missed = round.advance(time - offset)
+      if (missed) respond(missed, time)
+    }
+  }
+  progress.style.transform = `scaleX(${Math.max(0, (time - start) / (end - start))})`
+  highway.draw(chart, round, time, reduced, conserve)
+}
+
+function closeModal() {
+  ui.close()
+  if (session?.pausedAt !== undefined) ui.paused(!!cube.name)
+}
+
+function setMotion(value: boolean) {
+  reduced = value
+  document.body.classList.toggle('reduced', value)
+  stage.resize()
+}
+
+document.addEventListener('click', event => {
+  const target = (event.target as HTMLElement).closest('button')
+  if (!target || busy) return
+  const { action, track, level: choice } = target.dataset
+  if (track !== undefined) {
+    song = songs[Number(track)]
+    select()
+  }
+  if (choice === 'hard' || choice === 'easy') {
+    level = choice
+    select()
+  }
+  switch (action) {
+    case 'device': return cube.name ? ui.deviceMenu(cube.name) : void connect()
+    case 'connect': return void connect()
+    case 'disconnect':
+      void cube.disconnect()
+      ui.device('')
+      return show('home')
+    case 'mute':
+      sound.mute(!sound.muted)
+      return ui.soundButton(sound.muted)
+    case 'settings': return ui.settings(offset, reduced)
+    case 'close': return closeModal()
+    case 'help': return ui.help()
+    case 'home': return show('home')
+    case 'grip': return show('grip')
+    case 'songs': return show('songs')
+    case 'preview': return void play(true)
+    case 'play': return void play()
+    case 'pause': return pause()
+    case 'resume': return void play(false, true)
+  }
+})
+
+dialog.addEventListener('cancel', event => {
+  event.preventDefault()
+  if (!busy) closeModal()
+})
+dialog.addEventListener('click', event => {
+  if (event.target === dialog && !busy && !session) closeModal()
+})
+dialog.addEventListener('input', event => {
+  const target = event.target as HTMLInputElement
+  if (target.id === 'offset') {
+    offset = target.valueAsNumber
+    write('#delay', offset + ' ms')
+  } else if (target.id === 'motion') setMotion(target.checked)
+})
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || dialog.open || busy) return
+  if (session) pause()
+  else if (panel !== 'home') show('home')
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pause()
+})
+window.addEventListener('resize', () => stage.resize())
+
+let previousFrame = -Infinity
+let sampleStart = 0
+let frames = 0
+let conserve = false
+
+// If rendering is taking too long, keep the note clock at full speed and
+// spend fewer pixels and updates on decorative layers for the rest of the run.
+function adaptQuality(time: number) {
+  if (!sampleStart) sampleStart = time
+  frames++
+  if (time - sampleStart >= 2000) {
+    if (frames < 80) conserve = true
+    frames = 0
+    sampleStart = time
+  }
+}
+
+function frame(time: number) {
+  requestAnimationFrame(frame)
+  if (document.hidden) return
+  let pulse = 0
+  if (session && session.pausedAt === undefined) {
+    adaptQuality(time)
+    const { chart } = session
+    const { position, elapsed } = sound.clock()
+    const beat = (position - chart.offsetMs) * chart.bpm / 60000
+    pulse = (1 - (beat - Math.floor(beat))) ** 3
+    update(session, position, elapsed)
+  }
+  stage.draw(time, reduced, pulse, conserve)
+  if (time - previousFrame >= 1000 / 45) {
+    if (panel === 'home') model.draw(hero, true, time, reduced)
+    if (panel === 'grip') model.draw(live, false, time, reduced)
+    previousFrame = time
+  }
+}
+
+ui.initialize()
+ui.faceColors()
+ui.device('')
+setMotion(reduced)
+show('home')
+requestAnimationFrame(frame)

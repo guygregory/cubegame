@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#400d78"/><stop offset=".32" stop-color="#ed226c"/><stop offset=".56" stop-color="#ff8727"/><stop offset="1" stop-color="#ff3d46"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fffac3"/><stop offset=".4" stop-color="#ffda36"/><stop offset="1" stop-color="#fb3426"/>
+    </linearGradient>
+    <linearGradient id="road" x2="0" y2="1">
+      <stop stop-color="#fc2274"/><stop offset="1" stop-color="#230748"/>
+    </linearGradient>
+    <clipPath id="stripes"><path d="M0 0H400V151H0ZM0 156H400V172H0ZM0 178H400V192H0ZM0 200H400V212H0ZM0 220H400V230H0ZM0 241H400V250H0Z"/></clipPath>
+  </defs>
+  <rect width="400" height="400" fill="url(#sky)"/>
+  <circle cx="200" cy="172" r="133" fill="url(#sun)" clip-path="url(#stripes)"/>
+  <path d="M0 150 68 212 91 194 139 243 203 260 250 223 285 196 304 207 368 141 400 160V400H0Z" fill="#901653"/>
+  <path fill="#2b0850" d="M0 194 31 175 108 241 140 228 200 270 309 220 328 227 400 174V400H0Z"/>
+  <path fill="url(#road)" d="m192 259 16 0 205 141H-13Z"/>
+  <g stroke="#ffad44" stroke-width="2">
+    <path d="M0 397 192 259M400 397 208 259M76 400 196 259M324 400 204 259M200 400V259M19 382H380M72 346H328M109 320H291M134 301H266M155 287H245M167 278H233M177 270H223"/>
+  </g>
+  <path stroke="#fffed3" stroke-width="7" stroke-linecap="round" d="M80 168v12m15-22v32m15-42v52m15-46v40m15-58v76m15-92v108m15-76v44m15-54v64m15-100v136m15-104v72m15-48v24m15-46v68m15-80v92m15-68v44m15-56v68m15-54v40m15-30v20"/>
+</svg>
