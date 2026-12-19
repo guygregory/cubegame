@@ -83,9 +83,17 @@ test('a failed initialization cleans up, then permits a fresh pairing', async ()
 test('MAC lookup prefers advertisements, supports manual entry, and fails cleanly on cancellation', async () => {
   assert.equal(await macAddress({ watchAdvertisements() {} }), null)
   try {
-    globalThis.window = { prompt: () => 'AA-BB-CC-00-01-02' }
+    const prompts = []
+    globalThis.window = { prompt: message => {
+      prompts.push(message)
+      return 'AA-BB-CC-00-01-02'
+    } }
     assert.equal(await macAddress({}), 'AA:BB:CC:00:01:02')
+    assert.match(prompts[0], /watchAdvertisements\(\)/)
+    assert.ok(prompts[0].includes('chrome://flags/#enable-experimental-web-platform-features'))
+    assert.match(prompts[0], /MAC address manually/)
     assert.equal(await macAddress({ watchAdvertisements() {} }, true), 'AA:BB:CC:00:01:02')
+    assert.doesNotMatch(prompts[1], /chrome:\/\/flags/)
     globalThis.window.prompt = () => 'wrong'
     await assert.rejects(macAddress({}), /MAC address/)
     globalThis.window.prompt = () => null

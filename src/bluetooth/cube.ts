@@ -14,8 +14,13 @@ export interface CubeEvents {
 // Keep GAN's advertisement lookup when supported, with the sample's manual
 // fallback for browsers that can connect but cannot read advertisements.
 export const macAddress: MacAddressProvider = async (device, fallback) => {
-  if (!fallback && typeof device.watchAdvertisements === 'function') return null
-  const value = window.prompt('Your browser could not read the cube address. Enter its Bluetooth MAC address (AA:BB:CC:DD:EE:FF).')
+  const canWatch = typeof device.watchAdvertisements === 'function'
+  if (canWatch && !fallback) return null
+  const value = window.prompt(canWatch
+    ? 'Your browser could not read the cube address. Enter its Bluetooth MAC address (AA:BB:CC:DD:EE:FF).'
+    : 'Your browser does not support the Web Bluetooth watchAdvertisements() API. In Chrome, you can enable this flag and relaunch the browser.\n\n' +
+      'chrome://flags/#enable-experimental-web-platform-features\n\n' +
+      'Or enter your cube’s MAC address manually (AA:BB:CC:DD:EE:FF).')
   if (!value) throw new DOMException('Pairing cancelled', 'AbortError')
   const hex = value.replace(/[:\s-]/g, '')
   if (!/^[\da-f]{12}$/i.test(hex)) throw new Error('Check the MAC address. It needs six pairs of hexadecimal digits.')
