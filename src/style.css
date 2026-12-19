@@ -138,8 +138,8 @@ h1 img, .brand img { display: block; width: 100% }
   width: var(--hero);
   height: var(--hero);
   filter: drop-shadow(-.65dvh .8dvh 1.5dvh #0adff569) drop-shadow(.65dvh .9dvh 1.75dvh #ed11b475) drop-shadow(0 1.55dvh 1dvh #13043982);
-  animation: hover-cube 4s ease-in-out infinite;
 }
+body:not(.connected) #hero { animation: hover-cube 4s ease-in-out infinite }
 @keyframes hover-cube { 0%, 100% { transform: translateY(-1%) } 50% { transform: translateY(1.5%) } }
 .platform { position: absolute; width: min(87vw, 55dvh); top: 64.6%; transform: translateY(-50%) }
 .platform svg { width: 100%; display: block; filter: drop-shadow(0 0 4px #9e3eff) }

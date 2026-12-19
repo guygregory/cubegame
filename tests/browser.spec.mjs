@@ -193,3 +193,75 @@ test('cancelled Bluetooth pairing leaves the title screen ready to try again', a
     expect(await page.evaluate(() => window.pairingAttempts)).toBe(attempts)
   }
 })
+
+test('title mirrors the grip check, subsequent turns and disconnect', async ({ page }) => {
+  // Fix the demo pose and canvas dimensions so we can compare rendered stickers.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(dev)
+  await page.addStyleTag({ content: '#hero, #live { width: 240px; height: 240px }' })
+  const image = selector => page.locator(selector).evaluate(canvas => canvas.toDataURL())
+  await page.waitForFunction(() => document.querySelector('#hero').width === 240)
+  const demo = await image('#hero')
+  await page.locator('#start').click()
+  await page.waitForFunction(() => document.querySelector('#live').width === 240)
+  const solved = await image('#live')
+  await page.keyboard.press('r')
+  await expect.poll(async () => await image('#live') !== solved).toBe(true)
+  const turned = await image('#live')
+  await page.locator('#grip-next').click()
+  await page.getByRole('button', { name: 'Back' }).click()
+  await expect.poll(async () => await image('#hero') === turned).toBe(true)
+  await page.keyboard.press('Shift+r')
+  await expect.poll(async () => await image('#hero') === solved).toBe(true)
+  await page.keyboard.press('Delete')
+  await expect.poll(async () => await image('#hero') === demo).toBe(true)
+})
+
+test('ready grip sets the gyro reference without changing stickers', async ({ page }) => {
+  // Supply sensor samples as well as a non-solved state at pairing.
+  await page.route('**/src/bluetooth/simulator.ts*', route => route.fulfill({
+    contentType: 'application/javascript',
+    body: `
+      export async function simulator() {
+        return {
+          deviceName: 'Gyro cube',
+          events$: { subscribe(listener) { window.emitCube = listener; return { unsubscribe() {} } } },
+          async sendCubeCommand() {
+            window.emitCube({ type: 'FACELETS', facelets: 'UUFUUFUUFRRRRRRRRRFFDFFDFFDDDBDDBDDBLLLLLLLLLUBBUBBUBB' })
+            window.emitCube({ type: 'GYRO', quaternion: { x: 0, y: 0, z: 0, w: 1 } })
+          }
+        }
+      }
+    `,
+  }))
+  await page.goto(dev)
+  await page.locator('#start').click()
+  await page.locator('#grip-next').click()
+  await page.getByRole('button', { name: 'Back' }).click()
+  const sample = () => page.locator('#hero').evaluate(canvas => {
+    const color = (x, y) => {
+      const [r, g, b] = canvas.getContext('2d').getImageData(canvas.width * x, canvas.height * y, 1, 1).data
+      if (Math.min(r, g, b) > 150) return 'white'
+      if (r > 180 && g > 160) return 'yellow'
+      if (r > 160 && g < 100) return 'red'
+      if (g > 160 && r < 100 && g > b) return 'green'
+      return 'other'
+    }
+    // U, F and R centers plus the front-right edge after the initial R turn.
+    return [color(.5, .234), color(.345, .598), color(.751, .555), color(.523, .645)]
+  })
+  const ready = ['white', 'green', 'red', 'yellow']
+  const turnCube = angle => page.evaluate(a => window.emitCube({
+    type: 'GYRO', quaternion: { x: 0, y: 0, z: Math.sin(a / 2), w: Math.cos(a / 2) },
+  }), angle)
+  await expect.poll(sample).toEqual(ready)
+  await turnCube(-Math.PI / 2)
+  await expect.poll(async () => (await sample())[1]).toBe('red')
+  await page.locator('#start').click()
+  await page.locator('#play').click()
+  await page.locator('#pause').click()
+  await turnCube(-Math.PI / 2)
+  await page.getByRole('button', { name: 'Quit to tracks' }).click()
+  await page.getByRole('button', { name: 'Back' }).click()
+  await expect.poll(sample).toEqual(ready)
+})

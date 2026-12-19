@@ -11,6 +11,8 @@ Open the site in a Web Bluetooth browser over HTTPS or on localhost. Chrome and 
 3. Choose a track and difficulty. **Preview** shows how the turns line up with the music. **Play** starts a four-beat count-in.
 4. Turn a face a quarter turn clockwise as you look directly at that face. A prime (′) means counterclockwise. Match the center of the tile to the illuminated line near the bottom of the highway.
 
+While connected, the title screen mirrors your cube’s stickers and turns. On cubes with a gyroscope it also follows your hand movements. Hold white up and green toward you when leaving the grip check and pressing **Play** or **Resume**. This sets the viewing angle without resetting your cube. To realign the view, hold this grip and open **Grip check** from the connected device menu.
+
 | Face | R | U | F | L | D | B |
 | --- | --- | --- | --- | --- | --- | --- |
 | Position | Right | Up | Front | Left | Down | Back |

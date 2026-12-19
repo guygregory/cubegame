@@ -35,7 +35,7 @@ let offset = 0
 let reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
 
 const sound = new Sound()
-const model = new CubeView()
+let model = new CubeView()
 const stage = new Stage(el('#sky'), el('#spectrum'))
 const highway = new Highway(el('#highway'))
 const hero = el<HTMLCanvasElement>('#hero')
@@ -46,12 +46,10 @@ const simulate = import.meta.env.DEV && new URLSearchParams(location.search).has
 
 const cube = new Cube({
   faces: state => model.reset(state),
-  gyro: orientation => {
-    if (panel === 'grip') model.orient(orientation)
-  },
+  gyro: orientation => model.orient(orientation),
   turn(input, recovered) {
     const { move, timestampMs } = input
-    model.turn(move, panel === 'grip' && !reduced)
+    model.turn(move, (panel === 'home' || panel === 'grip') && !reduced && !recovered)
     if (recovered) return
     if (panel === 'grip' && gripStep < 2) {
       gripStep = gripStep === 1 && move === "R'" ? 2 : move === 'R' ? 1 : 0
@@ -81,6 +79,7 @@ function select() {
 }
 
 function show(next: Panel) {
+  if (panel === 'grip' && next === 'songs') model.center()
   panel = next
   if (next !== 'playfield') {
     sound.stop()
@@ -105,6 +104,8 @@ async function connect() {
     return
   }
   busy = true
+  // Each new connection has its own gyro reference, including reconnects.
+  model = new CubeView()
   ui.busy('Pairing cube', 'Wake your GAN cube with a turn, then choose it in the Bluetooth picker.')
   try {
     if (import.meta.env.DEV && simulate) {
@@ -133,6 +134,7 @@ async function connect() {
 async function play(preview = false, resume = false) {
   if (busy) return
   if (!preview && !cube.name) return connect()
+  if (!preview) model.center()
   busy = true
   ui.busy('Loading track', song.title)
   try {
@@ -312,8 +314,8 @@ function frame(time: number) {
   }
   stage.draw(time, reduced, pulse, conserve)
   if (time - previousFrame >= 1000 / 45) {
-    if (panel === 'home') model.draw(hero, true, time, reduced)
-    if (panel === 'grip') model.draw(live, false, time, reduced)
+    if (panel === 'home') model.draw(hero, cube.name ? 'live' : 'demo', time, reduced)
+    if (panel === 'grip') model.draw(live, 'live', time, reduced)
     previousFrame = time
   }
 }

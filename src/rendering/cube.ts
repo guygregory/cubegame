@@ -71,6 +71,7 @@ function roundedQuad(vertices: Vector3[], radius: number) {
 export class CubeView {
   private facelets = solved
   private turning?: { move: Move; before: string; start: number }
+  private sensor?: Quaternion
   private basis?: Quaternion
   private gyro = new Quaternion()
   private orientation = new Quaternion()
@@ -86,34 +87,37 @@ export class CubeView {
   }
 
   center() {
-    this.basis = undefined
+    // The player's ready grip defines white up (+Y), green forward (+Z).
+    // Rebase the sensor only. Even a scrambled cube keeps its actual stickers.
+    this.basis = this.sensor?.clone().invert()
     this.gyro.identity()
     this.orientation.identity()
   }
 
   orient({ x, y, z, w }: { x: number; y: number; z: number; w: number }) {
-    const sensor = new Quaternion(x, z, -y, w).normalize()
-    this.basis ??= sensor.clone().invert()
-    this.gyro.copy(this.basis).multiply(sensor)
+    this.sensor ??= new Quaternion()
+    this.sensor.set(x, z, -y, w).normalize()
+    this.basis ??= this.sensor.clone().invert()
+    this.gyro.copy(this.basis).multiply(this.sensor)
   }
 
-  draw(canvas: HTMLCanvasElement, hero: boolean, time: number, reduced: boolean) {
+  draw(canvas: HTMLCanvasElement, mode: 'demo' | 'live', time: number, reduced: boolean) {
     const { ctx, w, h } = fit(canvas)
     if (!w || !h) return
     const t = reduced ? 0 : time / 1000
     ctx.translate(w / 2, h / 2)
     const scale = Math.min(w, h) * 0.50
     ctx.scale(scale, -scale)
-    const pose = hero
+    const pose = mode === 'demo'
       ? new Euler(0.53 + Math.sin(t * 0.65) * 0.06, -0.73 + Math.sin(t * 0.55) * 0.23, 0.14 + Math.sin(t) * 0.045, 'ZXY')
       : new Euler(0.38, -0.53, 0, 'ZXY')
     const rotation = new Quaternion().setFromEuler(pose)
-    if (!hero) rotation.multiply(this.orientation.slerp(this.gyro, 0.25))
+    if (mode === 'live') rotation.multiply(this.orientation.slerp(this.gyro, 0.25))
 
-    let state = hero ? scramble : this.facelets
+    let state = mode === 'demo' ? scramble : this.facelets
     let layer: Vector3 | undefined
     const rotating = rotation.clone()
-    if (!hero && this.turning) {
+    if (mode === 'live' && this.turning) {
       const { start, move, before } = this.turning
       const progress = Math.max(0, (time - start) / 165)
       if (progress >= 1 || reduced) this.turning = undefined
