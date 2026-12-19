@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { songs, chartFor } from '../src/charts/songs.ts'
 import { beatTime } from '../src/game/model.ts'
 
-const dev = 'http://127.0.0.1:5175/cubegame/?sim'
+const dev = 'http://127.0.0.1:5175/?sim'
 
 test('the Pages build requires Bluetooth even with the development flag', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'bluetooth', { value: undefined }))
@@ -16,16 +16,17 @@ test('the Pages build requires Bluetooth even with the development flag', async 
   await expect(page.getByRole('dialog')).toContainText('Web Bluetooth')
 })
 
-test('Pages loads all three MP3s and previews with real Web Audio under /cubegame/', async ({ page }) => {
+test('the custom domain root loads the styled game and all three MP3 previews', async ({ page }) => {
   const errors = []
   const downloads = []
   page.on('pageerror', error => errors.push(String(error)))
   page.on('response', response => {
     const path = new URL(response.url()).pathname
-    if (!path.startsWith('/cubegame/') || !response.ok()) errors.push(path)
+    if (path.startsWith('/cubegame/') || !response.ok()) errors.push(path)
     if (path.endsWith('.mp3')) downloads.push(path)
   })
   await page.goto('./')
+  await expect(page.locator('#home')).toHaveCSS('display', 'flex')
   await page.getByRole('button', { name: 'Tracks' }).click()
   await page.getByRole('button', { name: 'Hard' }).click()
   for (const [i, song] of songs.entries()) {

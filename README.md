@@ -48,9 +48,9 @@ npm ci
 npm run dev
 ```
 
-Open the address Vite prints with the `/cubegame/` path, normally `http://localhost:5173/cubegame/`. A plain HTTP LAN address will generally block Web Bluetooth.
+Open the address Vite prints, normally `http://localhost:5173/`. A plain HTTP LAN address will generally block Web Bluetooth.
 
-To simulate a cube **in development only**, open `http://localhost:5173/cubegame/?sim` and select **Connect Cube**. Press R, U, F, L, D or B and hold Shift for a prime. Delete simulates a disconnect. The production build excludes this module.
+To simulate a cube **in development only**, open `http://localhost:5173/?sim` and select **Connect Cube**. Press R, U, F, L, D or B and hold Shift for a prime. Delete simulates a disconnect. The production build excludes this module.
 
 ### Checks
 
@@ -74,12 +74,12 @@ The audio clock drives scoring and rendering. Three.js projects 3D facelets and 
 
 ## GitHub Pages
 
-The site targets [guygregory.github.io/cubegame/](https://guygregory.github.io/cubegame/).
+Play at [cubegame.guygregory.com](https://cubegame.guygregory.com/). Use HTTPS for Web Bluetooth.
 
 1. In **Settings → Pages → Build and deployment**, choose **GitHub Actions** as the source.
 2. Push the changes to `main`, or run **CubeGame Pages** from the Actions tab on `main`.
 3. Check the build and deployment jobs. The workflow runs both test suites and publishes the static `dist/` artifact. The publish directory is ignored by Git.
 
-Keep Vite's base at `/cubegame/` for this repository. Adjust the base and the matching browser test URLs if the project path changes.
+Vite uses a relative base (`./`) so the same build loads assets from the custom domain root or a GitHub Pages project subdirectory.
 
 The original GAN example's MIT notice remains in [LICENSE.txt](LICENSE.txt). The build generates `licenses.md` with dependency and font notices. The bundled music files are served as public assets when deployed.

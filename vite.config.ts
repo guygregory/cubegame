@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 
 export default defineConfig({
-  base: '/cubegame/',
+  // Resolve assets beside index.html on both the custom domain and project Pages.
+  base: './',
   build: { license: { fileName: 'licenses.md' } },
 })
