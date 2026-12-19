@@ -1,5 +1,5 @@
 import type { GanCubeConnection, GanCubeEvent, MacAddressProvider } from 'gan-web-bluetooth'
-import { isMove, type CubeInput } from '../game/model.ts'
+import { isMove, solved, type CubeInput } from '../game/model.ts'
 import type { Subscription } from 'rxjs'
 
 type Orientation = Extract<GanCubeEvent, { type: 'GYRO' }>['quaternion']
@@ -7,7 +7,7 @@ type Orientation = Extract<GanCubeEvent, { type: 'GYRO' }>['quaternion']
 export interface CubeEvents {
   faces(facelets: string): void
   gyro(orientation: Orientation): void
-  turn(input: CubeInput, recovered: boolean): void
+  turn(input: CubeInput, recovered: boolean, alreadyShown: boolean): void
   disconnected(): void
 }
 
@@ -32,7 +32,11 @@ export class Cube {
   private connection?: GanCubeConnection
   private subscription?: Subscription
   private pairing = false
-  private lastSerial?: number
+  private pending?: {
+    phase: 'read' | 'reset' | 'verify'
+    resolve(): void
+    reject(error: Error): void
+  }
   name = ''
 
   constructor(events: CubeEvents) {
@@ -42,45 +46,93 @@ export class Cube {
   async connect(open: () => Promise<GanCubeConnection>) {
     if (this.pairing || this.connection) return
     this.pairing = true
-    let timer: ReturnType<typeof setTimeout> | undefined
     try {
       const connection = await open()
       this.connection = connection
-      this.lastSerial = undefined
-      // All three protocol drivers need a state packet to seed their serial
-      // number. A successful GATT connection alone doesn't establish readiness.
-      const ready = new Promise<void>((resolve, reject) => {
-        timer = setTimeout(() => reject(new Error('No cube state received. Wake the cube, check its MAC address and try again.')), 9000)
-        this.subscription = connection.events$.subscribe(event => {
-          if (connection !== this.connection) return
-          if (event.type === 'DISCONNECT') {
-            this.clear()
-            if (this.pairing) reject(new Error('The cube disconnected while pairing. Please try again.'))
-            else this.events.disconnected()
-          } else if (event.type === 'MOVE' && isMove(event.move) && event.serial !== this.lastSerial) {
-            this.lastSerial = event.serial
-            this.events.turn({ move: event.move, timestampMs: event.localTimestamp ?? event.timestamp }, event.localTimestamp === null)
-          } else if (event.type === 'FACELETS' && /^[URFDLB]{54}$/.test(event.facelets)) {
-            this.events.faces(event.facelets)
-            resolve()
-          } else if (event.type === 'GYRO') {
-            this.events.gyro(event.quaternion)
-          }
-        })
+      // The GAN driver can deliver a snapshot before recovering the turns it
+      // contains. Track display state separately from timed input for scoring.
+      let stateSerial: number | undefined
+      let moveSerial: number | undefined
+      const distance = (serial: number) => stateSerial === undefined ? 1 : (serial - stateSerial) & 255
+      this.subscription = connection.events$.subscribe(event => {
+        if (connection !== this.connection) return
+        if (event.type === 'DISCONNECT') {
+          this.clear()
+          if (!this.pairing) this.events.disconnected()
+        } else if (event.type === 'MOVE' && isMove(event.move) && event.serial !== moveSerial) {
+          moveSerial = event.serial
+          const delta = distance(event.serial)
+          const alreadyShown = delta === 0 || delta >= 128
+          const recovered = event.localTimestamp === null
+          if (alreadyShown && recovered) return
+          if (!alreadyShown) stateSerial = event.serial
+          this.events.turn({ move: event.move, timestampMs: event.localTimestamp ?? event.timestamp }, recovered, alreadyShown)
+        } else if (event.type === 'FACELETS' && /^[URFDLB]{54}$/.test(event.facelets)) {
+          // A reset may restart the counter. Only trust a new baseline after
+          // the write finishes and the cube reports a solved state.
+          const pending = this.pending
+          if (pending?.phase === 'reset') return
+          if (pending?.phase === 'verify') {
+            if (event.facelets !== solved) {
+              pending.reject(new Error('The cube still reports a scramble.'))
+              return
+            }
+            moveSerial = event.serial
+          } else if (distance(event.serial) >= 128) return
+          stateSerial = event.serial
+          moveSerial ??= event.serial
+          this.events.faces(event.facelets)
+          pending?.resolve()
+        } else if (event.type === 'GYRO') {
+          this.events.gyro(event.quaternion)
+        }
       })
-      await Promise.all([ready, connection.sendCubeCommand({ type: 'REQUEST_FACELETS' })])
+      // All three protocol drivers need a state packet to seed their serial number.
+      await this.refresh()
       if (!this.connection) throw new Error('Connection lost. Please reconnect your cube.')
       this.name = connection.deviceName
     } catch (error) {
       await this.disconnect()
       throw error
     } finally {
-      clearTimeout(timer)
       this.pairing = false
     }
   }
 
+  refresh() {
+    return this.requestState(false)
+  }
+
+  resetToSolved() {
+    return this.requestState(true)
+  }
+
+  private async requestState(reset: boolean) {
+    const connection = this.connection
+    if (!connection || this.pending) throw new Error('Cannot read the cube right now.')
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const ready = new Promise<void>((resolve, reject) => {
+      this.pending = { phase: reset ? 'reset' : 'read', resolve, reject }
+      timer = setTimeout(() => reject(new Error('No cube state received. Wake the cube, check its MAC address and try again.')), 9000)
+    })
+    const request = async () => {
+      if (reset) {
+        await connection.sendCubeCommand({ type: 'REQUEST_RESET' })
+        if (this.connection !== connection || this.pending?.phase !== 'reset') return
+        this.pending.phase = 'verify'
+      }
+      await connection.sendCubeCommand({ type: 'REQUEST_FACELETS' })
+    }
+    try {
+      await Promise.all([ready, request()])
+    } finally {
+      clearTimeout(timer)
+      this.pending = undefined
+    }
+  }
+
   private clear() {
+    this.pending?.reject(new Error('The cube disconnected. Please try again.'))
     this.subscription?.unsubscribe()
     this.subscription = undefined
     this.connection = undefined

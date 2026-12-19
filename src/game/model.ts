@@ -1,4 +1,5 @@
 export const faces = ['U', 'R', 'F', 'D', 'L', 'B'] as const
+export const solved = faces.map(face => face.repeat(9)).join('')
 export type Face = typeof faces[number]
 export type Move = Face | `${Face}'`
 export type Difficulty = 'easy' | 'hard'

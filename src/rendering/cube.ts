@@ -1,5 +1,5 @@
 import { Euler, PerspectiveCamera, Quaternion, Vector3 } from 'three'
-import { faces, type Face, type Move } from '../game/model.ts'
+import { faces, solved, type Face, type Move } from '../game/model.ts'
 import { fit } from './canvas.ts'
 
 const X = new Vector3(1, 0, 0)
@@ -13,7 +13,7 @@ const axes = {
   D: [neg(Y), X, neg(Z)], L: [neg(X), Z, neg(Y)], B: [neg(Z), neg(X), neg(Y)],
 }
 
-export const solved = faces.map(face => face.repeat(9)).join('')
+export { solved }
 const slots = faces.flatMap(face => {
   const [normal, u, v] = axes[face]
   return Array.from({ length: 9 }, (_, index) => ({
@@ -23,6 +23,19 @@ const slots = faces.flatMap(face => {
 })
 
 const angle = (move: Move) => (move.length === 1 ? -1 : 1) * Math.PI / 2
+
+// The other colors on a piece identify each sticker even after a turn.
+// This lets a player align a physically solved cube for this connection
+// without overwriting anything on the device.
+const pieces = slots.map(({ center }) => slots.flatMap((slot, i) => slot.center.equals(center) ? [i] : []))
+function stickerIds(state: string) {
+  return pieces.map((piece, i) => state[i] + piece.map(j => state[j]).sort().join(''))
+}
+
+export function solvedReference(reported: string) {
+  const colors = new Map(stickerIds(reported).map((id, i) => [id, solved[i]]))
+  return (state: string) => stickerIds(state).map((id, i) => colors.get(id) ?? state[i]).join('')
+}
 
 export function turnFacelets(facelets: string, move: Move) {
   const result = facelets.split('')
@@ -69,6 +82,8 @@ function roundedQuad(vertices: Vector3[], radius: number) {
 // Project the actual 3D facelets with Three.js. Drawing the rounded, layered
 // decals as vectors also works on devices without hardware WebGL.
 export class CubeView {
+  private reported = solved
+  private correction?: (state: string) => string
   private facelets = solved
   private turning?: { move: Move; before: string; start: number }
   private sensor?: Quaternion
@@ -77,13 +92,21 @@ export class CubeView {
   private orientation = new Quaternion()
 
   reset(facelets: string) {
-    this.facelets = facelets
+    this.reported = facelets
+    this.facelets = this.correction?.(facelets) ?? facelets
     this.turning = undefined
+  }
+
+  align(physicallySolved: boolean) {
+    this.correction = physicallySolved ? solvedReference(this.reported) : undefined
+    this.reset(this.reported)
+    this.center()
   }
 
   turn(move: Move, animate: boolean) {
     this.turning = animate ? { move, before: this.facelets, start: performance.now() } : undefined
-    this.facelets = turnFacelets(this.facelets, move)
+    this.reported = turnFacelets(this.reported, move)
+    this.facelets = this.correction?.(this.reported) ?? this.reported
   }
 
   center() {

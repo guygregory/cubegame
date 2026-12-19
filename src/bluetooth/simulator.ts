@@ -2,10 +2,12 @@
 import { Subject } from 'rxjs'
 import type { GanCubeConnection, GanCubeEvent } from 'gan-web-bluetooth'
 import { faces, isMove } from '../game/model.ts'
+import { solved, turnFacelets } from '../rendering/cube.ts'
 
 export async function simulator(): Promise<GanCubeConnection> {
   const events$ = new Subject<GanCubeEvent>()
   let serial = 0
+  let facelets = solved
   const disconnect = async () => {
     document.removeEventListener('keydown', onKey)
     events$.next({ type: 'DISCONNECT', timestamp: performance.now() })
@@ -17,6 +19,7 @@ export async function simulator(): Promise<GanCubeConnection> {
     const key = event.key.toUpperCase()
     const move = key + (event.shiftKey ? "'" : '')
     if (!isMove(move)) return
+    facelets = turnFacelets(facelets, move)
     const timestamp = performance.now()
     events$.next({
       type: 'MOVE', move, serial: ++serial % 256, timestamp,
@@ -28,9 +31,10 @@ export async function simulator(): Promise<GanCubeConnection> {
   return {
     deviceName: 'Simulator', deviceMAC: '', events$, disconnect,
     async sendCubeCommand({ type }) {
+      if (type === 'REQUEST_RESET') facelets = solved
       if (type === 'REQUEST_FACELETS') events$.next({
         type: 'FACELETS', timestamp: performance.now(), serial,
-        facelets: faces.map(face => face.repeat(9)).join(''),
+        facelets,
         state: { CP: [], CO: [], EP: [], EO: [] },
       })
     },

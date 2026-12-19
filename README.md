@@ -26,6 +26,14 @@ Easy uses R, U and F, typically every two to four beats. Hard uses all six faces
 | Algorithm Twist | 135 | 130 | 228 |
 | Twist the Rhythm | 140 | 142 | 246 |
 
+### Optional calibration
+
+On **Grip check**, choose **Cube out of sync?**. Hold the white center up and green center toward you. Keep the cube still while it syncs.
+
+- **Recenter & read cube** realigns the view and reads the pattern stored on the cube. This works even on a scrambled cube and clears any temporary correction.
+- **My cube is solved** corrects the display for this connection only. Use this when all six physical faces are solved but the display looks scrambled. The cube’s memory stays unchanged.
+- **Advanced · GAN reset** overwrites the sticker pattern on the physical cube. Other apps will see this change. Solve all six faces first, check the confirmation box and choose **Reset GAN cube**. Turning a face clears the confirmation. CubeGame requests the stored pattern again to check the result. If verification fails, reconnect and check the state in the GAN app.
+
 ### Timing and scoring
 
 | Judgement | Easy | Hard | Points |

@@ -47,9 +47,13 @@ const simulate = import.meta.env.DEV && new URLSearchParams(location.search).has
 const cube = new Cube({
   faces: state => model.reset(state),
   gyro: orientation => model.orient(orientation),
-  turn(input, recovered) {
+  turn(input, recovered, alreadyShown) {
     const { move, timestampMs } = input
-    model.turn(move, (panel === 'home' || panel === 'grip') && !reduced && !recovered)
+    if (!alreadyShown) model.turn(move, (panel === 'home' || panel === 'grip') && !reduced && !recovered)
+    if (panel === 'grip' && dialog.open) {
+      ui.confirmSolved(false)
+      return
+    }
     if (recovered) return
     if (panel === 'grip' && gripStep < 2) {
       gripStep = gripStep === 1 && move === "R'" ? 2 : move === 'R' ? 1 : 0
@@ -127,6 +131,32 @@ async function connect() {
       ui.problem('Pairing failed', message, !!session)
     }
   } finally {
+    busy = false
+  }
+}
+
+async function alignCube(action: 'refresh' | 'solved' | 'reset-gan') {
+  if (panel !== 'grip' || !cube.name || busy) return
+  const reset = action === 'reset-gan'
+  if (reset && !dialog.querySelector('#confirm-solved:checked')) return
+  busy = true
+  ui.busy(reset ? 'Resetting GAN cube' : 'Reading cube', 'Hold white up and green toward you. Keep the cube still.')
+  try {
+    if (reset) await cube.resetToSolved()
+    else await cube.refresh()
+    if (!cube.name) return
+    model.align(action === 'solved')
+    gripStep = 0
+    ui.grip(0)
+    ui.close()
+    const message = { 'reset-gan': 'GAN cube reports solved.', solved: 'Solved position set.', refresh: 'View refreshed.' }
+    write('#grip-message', message[action] + ' Try R then R′.')
+  } catch {
+    if (!cube.name) return
+    if (reset) ui.problem('Reset unverified', 'CubeGame couldn’t confirm the stored pattern. Reconnect and check the cube in the GAN app.', false)
+    else ui.problem('Couldn’t read cube', 'Wake your cube with a turn and try again.', false)
+  } finally {
+    if (!cube.name) ui.close()
     busy = false
   }
 }
@@ -251,6 +281,11 @@ document.addEventListener('click', event => {
     case 'help': return ui.help()
     case 'home': return show('home')
     case 'grip': return show('grip')
+    case 'sync': return ui.syncMenu()
+    case 'reset-options': return ui.resetOptions()
+    case 'refresh':
+    case 'solved':
+    case 'reset-gan': return void alignCube(action)
     case 'songs': return show('songs')
     case 'preview': return void play(true)
     case 'play': return void play()
@@ -272,6 +307,7 @@ dialog.addEventListener('input', event => {
     offset = target.valueAsNumber
     write('#delay', offset + ' ms')
   } else if (target.id === 'motion') setMotion(target.checked)
+  else if (target.id === 'confirm-solved') ui.confirmSolved(target.checked)
 })
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || dialog.open || busy) return

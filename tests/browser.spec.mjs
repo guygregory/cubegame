@@ -217,6 +217,82 @@ test('title mirrors the grip check, subsequent turns and disconnect', async ({ p
   await expect.poll(async () => await image('#hero') === demo).toBe(true)
 })
 
+test('grip check can reread a scramble or set a connection-only solved reference', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(dev)
+  await page.locator('#start').click()
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector('#live')
+    return canvas.width === canvas.clientWidth * devicePixelRatio && document.fonts.status === 'loaded'
+  })
+  const image = () => page.locator('#live').evaluate(canvas => canvas.toDataURL())
+  const solved = await image()
+  await page.keyboard.press('f')
+  await expect.poll(async () => await image() !== solved).toBe(true)
+  const turned = await image()
+  const sync = async name => {
+    await page.getByRole('button', { name: 'Cube out of sync?' }).click()
+    await page.getByRole('button', { name }).click()
+    await expect(page.getByRole('dialog')).toBeHidden()
+  }
+  await sync('Recenter & read cube')
+  expect(await image() === turned).toBe(true)
+  await sync('My cube is solved')
+  await expect.poll(async () => await image() === solved).toBe(true)
+  await page.keyboard.press('f')
+  await expect.poll(async () => await image() === turned).toBe(true)
+  await page.keyboard.press('Shift+f')
+  await sync('Recenter & read cube')
+  await expect.poll(async () => await image() === turned).toBe(true)
+  for (const [width, height] of [[320, 568], [568, 320], [1024, 650]]) {
+    await page.setViewportSize({ width, height })
+    await expect(page.locator('[data-action="sync"]')).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('#grip-next')).toBeInViewport({ ratio: 1 })
+  }
+})
+
+test('only a confirmed advanced reset changes the simulated cube, and a turn clears consent', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(dev)
+  await page.locator('#start').click()
+  const button = name => page.getByRole('button', { name, exact: true })
+  const reset = button('Reset GAN cube')
+  const confirmation = page.getByRole('checkbox', { name: 'All six faces of my cube are solved' })
+  const image = () => page.locator('#live').evaluate(canvas => canvas.toDataURL())
+  await page.waitForFunction(() => document.querySelector('#live').width === document.querySelector('#live').clientWidth)
+  const solved = await image()
+  await page.keyboard.press('u')
+  await expect.poll(async () => await image() !== solved).toBe(true)
+  await button('Cube out of sync?').click()
+  await expect(reset).toHaveCount(0)
+  await button('Advanced · GAN reset').click()
+  await expect(reset).toBeDisabled()
+  await confirmation.check()
+  await expect(reset).toBeEnabled()
+  await page.keyboard.press('f')
+  await expect(confirmation).not.toBeChecked()
+  await expect(reset).toBeDisabled()
+  await confirmation.check()
+  await button('Cancel').click()
+  await button('Recenter & read cube').click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  expect(await image() === solved).toBe(false)
+  await button('Cube out of sync?').click()
+  await button('Advanced · GAN reset').click()
+  await expect(reset).toBeDisabled()
+  await confirmation.check()
+  await reset.click()
+  await expect(page.locator('#grip-message')).toContainText('GAN cube reports solved')
+  await expect.poll(async () => await image() === solved).toBe(true)
+  await button('Cube out of sync?').click()
+  await button('Recenter & read cube').click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  expect(await image() === solved).toBe(true)
+  await page.keyboard.press('r')
+  await page.keyboard.press('Shift+r')
+  await expect(page.locator('#grip-message')).toContainText('Good grip')
+})
+
 test('ready grip sets the gyro reference without changing stickers', async ({ page }) => {
   // Supply sensor samples as well as a non-solved state at pairing.
   await page.route('**/src/bluetooth/simulator.ts*', route => route.fulfill({
@@ -228,7 +304,8 @@ test('ready grip sets the gyro reference without changing stickers', async ({ pa
           events$: { subscribe(listener) { window.emitCube = listener; return { unsubscribe() {} } } },
           async sendCubeCommand() {
             window.emitCube({ type: 'FACELETS', facelets: 'UUFUUFUUFRRRRRRRRRFFDFFDFFDDDBDDBDDBLLLLLLLLLUBBUBBUBB' })
-            window.emitCube({ type: 'GYRO', quaternion: { x: 0, y: 0, z: 0, w: 1 } })
+            if (!window.paired) window.emitCube({ type: 'GYRO', quaternion: { x: 0, y: 0, z: 0, w: 1 } })
+            window.paired = true
           }
         }
       }
@@ -236,9 +313,7 @@ test('ready grip sets the gyro reference without changing stickers', async ({ pa
   }))
   await page.goto(dev)
   await page.locator('#start').click()
-  await page.locator('#grip-next').click()
-  await page.getByRole('button', { name: 'Back' }).click()
-  const sample = () => page.locator('#hero').evaluate(canvas => {
+  const sample = () => page.locator('#hero:visible, #live:visible').evaluate(canvas => {
     const color = (x, y) => {
       const [r, g, b] = canvas.getContext('2d').getImageData(canvas.width * x, canvas.height * y, 1, 1).data
       if (Math.min(r, g, b) > 150) return 'white'
@@ -257,10 +332,18 @@ test('ready grip sets the gyro reference without changing stickers', async ({ pa
   await expect.poll(sample).toEqual(ready)
   await turnCube(-Math.PI / 2)
   await expect.poll(async () => (await sample())[1]).toBe('red')
+  await page.locator('[data-action="sync"]').click()
+  await page.getByRole('button', { name: 'Recenter & read cube' }).click()
+  await expect.poll(sample).toEqual(ready)
+  await page.locator('#grip-next').click()
+  await page.getByRole('button', { name: 'Back' }).click()
+  await expect.poll(sample).toEqual(ready)
+  await turnCube(-Math.PI)
+  await expect.poll(async () => (await sample())[1]).toBe('red')
   await page.locator('#start').click()
   await page.locator('#play').click()
   await page.locator('#pause').click()
-  await turnCube(-Math.PI / 2)
+  await turnCube(-Math.PI)
   await page.getByRole('button', { name: 'Quit to tracks' }).click()
   await page.getByRole('button', { name: 'Back' }).click()
   await expect.poll(sample).toEqual(ready)

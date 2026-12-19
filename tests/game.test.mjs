@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { chartFor, songs } from '../src/charts/songs.ts'
 import { beatTime, faces, inverse, isMove, levels } from '../src/game/model.ts'
 import { Round, grade } from '../src/game/round.ts'
-import { solved, turnFacelets } from '../src/rendering/cube.ts'
+import { solved, solvedReference, turnFacelets } from '../src/rendering/cube.ts'
 import { depthAt, tileScale } from '../src/rendering/highway.ts'
 
 function shortRound(difficulty = 'easy') {
@@ -14,6 +14,8 @@ function shortRound(difficulty = 'easy') {
 }
 
 test('Singmaster facelets follow GAN order, including turn direction', () => {
+  // The F R example from gan-web-bluetooth's toKociembaFacelets documentation.
+  assert.equal(['F', 'R'].reduce(turnFacelets, solved), 'UUFUUFLLFUUURRRRRRFFRFFDFFDRRBDDBDDBLLDLLDLLDLBBUBBUBB')
   assert.equal(turnFacelets(solved, 'R'), 'UUFUUFUUF' + 'RRRRRRRRR' + 'FFDFFDFFD' + 'DDBDDBDDB' + 'LLLLLLLLL' + 'UBBUBBUBB')
   assert.equal(turnFacelets(solved, 'U'), 'UUUUUUUUU' + 'BBBRRRRRR' + 'RRRFFFFFF' + 'DDDDDDDDD' + 'FFFLLLLLL' + 'LLLBBBBBB')
   const markers = Array.from({ length: 54 }, (_, i) => String.fromCharCode(65 + i)).join('')
@@ -24,6 +26,18 @@ test('Singmaster facelets follow GAN order, including turn direction', () => {
     assert.equal([face, face, face, face].reduce(turnFacelets, markers), markers)
   }
   for (const illegal of ['x', 'R2', 'B3', 'Fw', 'U U', '', "U''", ' L']) assert.equal(isMove(illegal), false)
+})
+
+test('a solved reference follows stickers across all six faces and later GAN snapshots', () => {
+  let reported = ['L', 'F', "D'", 'U', "R'", 'B'].reduce(turnFacelets, solved)
+  const correct = solvedReference(reported)
+  let actual = solved
+  assert.equal(correct(reported), actual)
+  for (const move of [...faces, ...faces.map(inverse)]) {
+    actual = turnFacelets(actual, move)
+    reported = turnFacelets(reported, move)
+    assert.equal(correct(reported), actual)
+  }
 })
 
 for (const difficulty of ['easy', 'hard']) {

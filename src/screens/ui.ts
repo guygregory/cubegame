@@ -125,6 +125,32 @@ export function settings(offset: number, reduced: boolean) {
     <button class="primary" data-action="close">Done</button>`)
 }
 
+export function syncMenu() {
+  open('Align cube', `
+    <p>Hold <strong>white up</strong> and <strong>green toward you</strong>. Keep the cube still while CubeGame reads its stored sticker pattern.</p>
+    <button class="primary" data-action="refresh">Recenter &amp; read cube</button>
+    <p>If your cube is <strong>fully solved</strong> but looks scrambled here, correct the display for this connection only. The cube’s memory stays unchanged.</p>
+    <button class="text-btn" data-action="solved">${icon('cube')}My cube is solved</button>
+    <button class="text-btn" data-action="reset-options">Advanced · GAN reset ${icon('next')}</button>`)
+}
+
+export function resetOptions() {
+  open('Reset GAN cube?', `
+    <p>This overwrites the sticker pattern stored on your GAN cube. <strong>Other apps will see the new state too.</strong></p>
+    <p>Solve all six faces first. Hold white up and green toward you, then keep the cube still.</p>
+    <label class="confirm-solved"><input type="checkbox" id="confirm-solved">All six faces of my cube are solved</label>
+    <button class="primary" data-action="reset-gan" disabled>Reset GAN cube</button>
+    <button class="text-btn" data-action="sync">Cancel</button>`)
+  el('#confirm-solved').focus()
+}
+
+export function confirmSolved(checked: boolean) {
+  const checkbox = dialog.querySelector<HTMLInputElement>('#confirm-solved')
+  if (!checkbox) return
+  checkbox.checked = checked
+  el<HTMLButtonElement>('[data-action="reset-gan"]').disabled = !checked
+}
+
 export function deviceMenu(name: string) {
   open('Your cube', `<p id="device-name"></p>
     <button class="primary" data-action="grip">Grip check</button>

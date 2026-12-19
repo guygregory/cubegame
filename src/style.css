@@ -260,7 +260,12 @@ section:not(#home, #playfield) { overflow: auto; scrollbar-width: thin }
   letter-spacing: .12em;
 }
 .grip-shell h2, .results-shell h2 { margin: .24em auto .34em }
-#live { width: min(38dvh, 75vw); height: min(38dvh, 75vw); filter: drop-shadow(0 0 25px #7777ff66) }
+.grip-view { display: grid; justify-items: center }
+.grip-view .text-btn { color: var(--cyan); margin-top: -1dvh }
+@media (min-height: 641px) and (max-height: 720px) {
+  .grip-shell { gap: 6px; padding-top: calc(var(--top) + var(--bar) + 1dvh) }
+}
+#live { width: min(34dvh, 75vw); height: min(34dvh, 75vw); filter: drop-shadow(0 0 25px #7777ff66) }
 #grip-steps, .example {
   display: flex;
   align-items: center;
@@ -338,6 +343,12 @@ dialog h2 { font-size: clamp(24px, 5dvh, 38px); line-height: 1.08; text-wrap: ba
 .close + h2 { padding-inline: 30px }
 .close { position: absolute; right: 12px; top: 12px; border: 0; background: transparent; box-shadow: none; width: 38px; height: 38px }
 dialog .primary { font-size: 19px; min-height: 56px; width: 100% }
+dialog [data-action="refresh"] { padding-inline: .6em; font-size: clamp(16px, 4.8vw, 19px) }
+dialog [data-action="reset-options"] { width: 100%; border-top: 1px solid var(--line); padding-top: 12px; font-size: 14px; color: var(--muted) }
+.confirm-solved { display: flex; gap: 12px; align-items: center; text-align: left; cursor: pointer; font-weight: bold }
+.confirm-solved input { flex-shrink: 0 }
+dialog [data-action="reset-gan"] { background: #ff91aa; border-color: #ffcfda; box-shadow: 0 5px #af365b }
+dialog .primary:disabled { cursor: not-allowed; opacity: .5; filter: grayscale(.85); transform: none }
 .guide, .settings { display: grid; gap: 16px; text-align: left; width: 100% }
 dialog p { font-size: 16px; line-height: 1.45 }
 .example { font-size: clamp(17px, 5vw, 24px) }
@@ -473,7 +484,8 @@ input[type=checkbox] { width: 23px }
   #result-stats { grid-area: 3 / 2 / 5 / 3; font-size: max(11px, 3.1dvh) }
   .results-shell .actions { grid-column: span 2; margin: 3dvh auto 1dvh }
   .grip-shell { display: grid; grid-template-columns: auto min(50%, 490px); grid-template-rows: auto auto; justify-content: center; align-content: center }
-  #live { grid-row: 1 / 3; grid-column: 1; width: 38vw; height: min(38vw, 68dvh) }
+  .grip-view { grid-row: 1 / 3; grid-column: 1 }
+  #live { width: 38vw; height: min(38vw, 57dvh) }
   #grip-message { margin: 1.2dvh 0 }
   #grip-steps { font-size: 19px }
   #grip-next { min-height: 40px }
