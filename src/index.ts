@@ -22,6 +22,7 @@ interface Session {
   preview: boolean
   start: number
   end: number
+  frameMs: number
   pausedAt?: number
 }
 
@@ -33,6 +34,13 @@ let session: Session | undefined
 let busy = false
 let offset = 0
 let reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+const arrows = { easy: true, hard: false }
+for (const difficulty of ['easy', 'hard'] as const) {
+  try {
+    const saved = localStorage.getItem('cubegame.arrows.' + difficulty)
+    if (saved === 'true' || saved === 'false') arrows[difficulty] = saved === 'true'
+  } catch { /* Use defaults when storage is unavailable. */ }
+}
 
 const sound = new Sound()
 let model = new CubeView()
@@ -79,12 +87,21 @@ const cube = new Cube({
 })
 
 function select() {
-  ui.selection(song, level, chartFor(song, level).notes.length)
+  ui.selection(song, level, chartFor(song, level).notes.length, arrows[level])
+}
+
+function setArrows(enabled: boolean) {
+  arrows[level] = enabled
+  ui.arrowSwitch(enabled)
+  try {
+    localStorage.setItem('cubegame.arrows.' + level, String(enabled))
+  } catch { /* The choice still works for this session. */ }
 }
 
 function show(next: Panel) {
   if (panel === 'grip' && next === 'songs') model.center()
   panel = next
+  stage.setPlayfield(next === 'playfield')
   if (next !== 'playfield') {
     sound.stop()
     session = undefined
@@ -181,7 +198,7 @@ async function play(preview = false, resume = false) {
     const start = preview ? beatTime(chart, song.previewBeat - 4) : 0
     const end = preview ? beatTime(chart, song.previewBeat + 32) : song.endMs
     if (preview) chart.notes = chart.notes.filter(n => n.beat >= song.previewBeat && beatTime(chart, n.beat) < end)
-    const current = resume && session ? session : { chart, round: new Round(chart), start, end, preview }
+    const current = resume && session ? session : { chart, round: new Round(chart), start, end, preview, frameMs: -Infinity }
     sound.play(buffer, current.pausedAt ?? start, end, 60000 / chart.bpm, !preview)
     delete current.pausedAt
     session = current
@@ -203,6 +220,7 @@ function pause() {
   if (session.preview) return show('songs')
   const { position, from } = sound.clock()
   session.pausedAt = Math.min(session.end - 1, Math.max(from, position))
+  session.frameMs = -Infinity // Resume has a new count-in.
   sound.stop()
   ui.paused(!!cube.name)
 }
@@ -240,7 +258,7 @@ function update(current: Session, time: number, elapsed: number) {
     }
   }
   progress.style.transform = `scaleX(${Math.max(0, (time - start) / (end - start))})`
-  highway.draw(chart, round, time, reduced, conserve)
+  highway.draw(chart, round, time, reduced, conserve, arrows[chart.difficulty])
 }
 
 function closeModal() {
@@ -249,9 +267,9 @@ function closeModal() {
 }
 
 function setMotion(value: boolean) {
+  if (value !== reduced) stage.resize()
   reduced = value
   document.body.classList.toggle('reduced', value)
-  stage.resize()
 }
 
 document.addEventListener('click', event => {
@@ -276,7 +294,8 @@ document.addEventListener('click', event => {
     case 'mute':
       sound.mute(!sound.muted)
       return ui.soundButton(sound.muted)
-    case 'settings': return ui.settings(offset, reduced)
+    case 'settings': return ui.settings(offset, reduced, level, arrows[level])
+    case 'arrows': return setArrows(!arrows[level])
     case 'close': return closeModal()
     case 'help': return ui.help()
     case 'home': return show('home')
@@ -307,6 +326,7 @@ dialog.addEventListener('input', event => {
     offset = target.valueAsNumber
     write('#delay', offset + ' ms')
   } else if (target.id === 'motion') setMotion(target.checked)
+  else if (target.id === 'arrows') setArrows(target.checked)
   else if (target.id === 'confirm-solved') ui.confirmSolved(target.checked)
 })
 document.addEventListener('keydown', event => {
@@ -343,10 +363,15 @@ function frame(time: number) {
   if (session && session.pausedAt === undefined) {
     adaptQuality(time)
     const { chart } = session
-    const { position, elapsed } = sound.clock()
+    // Sample the audio clock at the display tick, independent of JS
+    // scheduling. An output timestamp correction must never scroll the
+    // road backwards. Cube turns still use their own event timestamps.
+    const clock = sound.clock(time)
+    const position = Math.max(session.frameMs, clock.position)
+    session.frameMs = position
     const beat = (position - chart.offsetMs) * chart.bpm / 60000
     pulse = (1 - (beat - Math.floor(beat))) ** 3
-    update(session, position, elapsed)
+    update(session, position, position - clock.from)
   }
   stage.draw(time, reduced, pulse, conserve)
   if (time - previousFrame >= 1000 / 45) {

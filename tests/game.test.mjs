@@ -4,7 +4,11 @@ import { chartFor, songs } from '../src/charts/songs.ts'
 import { beatTime, faces, inverse, isMove, levels } from '../src/game/model.ts'
 import { Round, grade } from '../src/game/round.ts'
 import { solved, solvedReference, turnFacelets } from '../src/rendering/cube.ts'
-import { depthAt, tileScale } from '../src/rendering/highway.ts'
+import { direction } from '../src/rendering/cues.ts'
+import { distanceAt, farZ, nearZ, Plane, strike, travel } from '../src/rendering/plane.ts'
+
+const screens = [[320, 568], [390, 844], [768, 1024], [1280, 800], [2560, 1080], [812, 375]]
+const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} ≠ ${b}`)
 
 function shortRound(difficulty = 'easy') {
   return new Round({
@@ -40,8 +44,55 @@ test('a solved reference follows stickers across all six faces and later GAN sna
   }
 })
 
+test('turn hints follow physical sticker motion from a white-up, green-front grip', () => {
+  // Track a sticker on the green face. For B, look through the cube at
+  // the top of the back layer, reversing its face-on winding.
+  const markers = Array.from({ length: 54 }, (_, i) => String.fromCharCode(65 + i)).join('')
+  for (const [face, start, destinations] of [
+    ['U', 19, { left: 37, right: 10 }], ['D', 25, { left: 43, right: 16 }],
+    ['R', 23, { up: 5, down: 32 }], ['L', 21, { up: 3, down: 30 }],
+    ['F', 19, { cw: 23, ccw: 21 }], ['B', 46, { cw: 48, ccw: 50 }],
+  ]) {
+    for (const move of [face, inverse(face)]) {
+      assert.equal(turnFacelets(markers, move).indexOf(markers[start]), destinations[direction(move)], move)
+    }
+  }
+})
+
+test('track, target and tile corners share a vanishing point and a strike line', () => {
+  for (const [width, height] of screens) {
+    const p = new Plane(width, height)
+    close(p.y(1), strike * height)
+    close(p.y(nearZ), height)
+    assert.ok(p.y(farZ) > 0 && p.y(farZ) < p.y(1))
+    assert.ok(p.targetHalfWidth > p.tile && p.targetHalfLength > p.halfLength)
+    assert.ok(p.y(1 - p.targetHalfLength) < .88 * height)
+    for (const edge of [p.rail, p.tile, p.targetHalfWidth]) {
+      for (const z of [nearZ, 1 - p.targetHalfLength, 1, 1 + p.targetHalfLength, farZ]) {
+        close(p.z(p.y(z)), z)
+        close((p.x(edge, z) - p.cx) / (p.y(z) - p.sky), edge / p.rise)
+        close(p.x(edge, z) + p.x(-edge, z), width)
+      }
+    }
+    assert.ok(p.x(p.targetHalfWidth, 1 - p.targetHalfLength) > p.x(p.targetHalfWidth, 1 + p.targetHalfLength))
+  }
+})
+
 for (const difficulty of ['easy', 'hard']) {
   const windows = levels[difficulty]
+  test(`${difficulty} has constant world speed and smooth acceleration on screen`, () => {
+    const { approach, good } = windows
+    const p = new Plane(1280, 800)
+    let lastStep = 0
+    for (let t = approach; t >= -good; t -= 10) {
+      const z = distanceAt(t, approach)
+      const next = distanceAt(t - 10, approach)
+      close(z - next, 10 / travel(approach))
+      const step = p.y(next) - p.y(z)
+      assert.ok(step > lastStep)
+      lastStep = step
+    }
+  })
   test(`${difficulty} windows are symmetric with inclusive boundaries`, () => {
     for (const sign of [-1, 1]) {
       for (const [distance, expected] of [
@@ -92,21 +143,24 @@ for (const difficulty of ['easy', 'hard']) {
         assert.ok(gap >= (difficulty === 'easy' ? 2 : 1))
         const separation = gap * 60000 / song.bpm
         assert.ok(separation > 2 * windows.good)
-        for (let remaining = -windows.good; remaining + separation <= approach; remaining += 5) {
-          const near = depthAt(remaining, approach)
-          const far = depthAt(remaining + separation, approach)
-          // Upper bound for tile height at any screen aspect ratio.
-          const combinedHalfHeight = (tileScale(near) + tileScale(far)) * 0.208 * 150 / 440
-          assert.ok(0.71 * (near - far) >= combinedHalfHeight)
+        for (const [width, height] of screens) {
+          const p = new Plane(width, height)
+          const lead = p.leadTime(approach)
+          close(distanceAt(lead, approach) + p.halfLength, farZ)
+          for (let remaining = -windows.good; remaining + separation <= lead; remaining += 10) {
+            const near = distanceAt(remaining, approach)
+            const far = distanceAt(remaining + separation, approach)
+            assert.ok(p.y(near + p.halfLength) > p.y(far - p.halfLength))
+          }
         }
       }
       for (const fps of [24, 30, 60, 120, 144]) {
         for (const note of notes) {
           const frame = 1000 / fps
           const before = Math.floor(note.time / frame) * frame
-          assert.ok(depthAt(note.time - before, approach) <= 1 + 1e-9)
-          assert.ok(depthAt(note.time - before - frame, approach) >= 1 - 1e-9)
-          assert.equal(depthAt(note.time - beatTime(chart, note.beat), approach), 1)
+          assert.ok(distanceAt(note.time - before, approach) >= 1 - 1e-9)
+          assert.ok(distanceAt(note.time - before - frame, approach) <= 1 + 1e-9)
+          assert.equal(distanceAt(note.time - beatTime(chart, note.beat), approach), 1)
         }
       }
     })

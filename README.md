@@ -8,7 +8,7 @@ Open the site in a Web Bluetooth browser over HTTPS or on localhost. Chrome and 
 
 1. Wake your cube, disconnect any other cube apps and select **Connect Cube**. Choose the cube in the Bluetooth picker. If the browser cannot read its Bluetooth MAC address, enter the address on the pairing prompt. The game does not store it.
 2. Hold the white center up and green center facing you. Check that a right turn and its inverse register as `R` and `R′`, or skip the check. Keep that grip. A scrambled cube works.
-3. Choose a track and difficulty. **Preview** shows how the turns line up with the music. **Play** starts a four-beat count-in.
+3. Choose a track and difficulty. **Arrows** start on for Easy and off for Hard. **Preview** shows how the turns line up with the music. **Play** starts a four-beat count-in.
 4. Turn a face a quarter turn clockwise as you look directly at that face. A prime (′) means counterclockwise. Match the center of the tile to the illuminated line near the bottom of the highway.
 
 While connected, the title screen mirrors your cube’s stickers and turns. On cubes with a gyroscope it also follows your hand movements. Hold white up and green toward you when leaving the grip check and pressing **Play** or **Resume**. This sets the viewing angle without resetting your cube. To realign the view, hold this grip and open **Grip check** from the connected device menu.
@@ -17,6 +17,11 @@ While connected, the title screen mirrors your cube’s stickers and turns. On c
 | --- | --- | --- | --- | --- | --- | --- |
 | Position | Right | Up | Front | Left | Down | Back |
 | Center | Red | White | Green | Orange | Yellow | Blue |
+| Motion from the front | Right column ↑ | Top row ← | ↻ | Left column ↓ | Bottom row → | ↺ |
+
+The small arrows show how the layer moves **from the player’s viewpoint**. For a back turn, picture the back layer through the green face. A prime reverses the arrow, so `R′` moves the right column down and `U′` moves the top row right. **How to play** shows all twelve cues.
+
+Use **Arrows** on track selection or **Pause → Settings → Turn arrows** during a run. The browser remembers each difficulty separately. If local storage is unavailable, the settings last until you reload.
 
 Easy uses R, U and F, typically every two to four beats. Hard uses all six faces with passages at one turn per beat. Each phrase includes its inverse. A perfect performance restores the cube to its initial state. If you miss, keep playing from wherever the cube is.
 
@@ -70,7 +75,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The unit suite checks all six charts, facelet permutations, timing windows, tile spacing, grading, multipliers and connection cleanup. The browser suite builds the production site and starts isolated servers on ports 4173 and 5175. It exercises real MP3 loading, the production Bluetooth gate, phone layouts, simulated play and recovery. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to an installed Chromium executable to use it instead of downloading Chromium.
+The unit suite checks all six charts, facelet permutations, arrow directions, timing windows, perspective, tile spacing, grading, multipliers and connection cleanup. The browser suite builds the production site and starts isolated servers on ports 4173 and 5175. It exercises real MP3 loading, the production Bluetooth gate, phone layouts, arrow settings, simulated play and recovery. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to an installed Chromium executable to use it instead of downloading Chromium.
 
 For a manual release check, run `npm run build` and `npm run preview`. Open the local production URL in a supported browser and pair a physical cube. Check a scrambled start, R and R′, a complete Easy song, one-beat Hard passages, pause, reconnect and replay. Check the beginning, middle and end against the beat. Note your cube model, browser, audio output and any consistent early or late judgements.
 
@@ -80,7 +85,9 @@ The three MP3s are imported from `music/` by `src/audio/sound.ts`. Each entry in
 
 Each phrase pairs a rhythm with a space-separated list of quarter turns. Use a plain apostrophe for inverse moves in source. For instance, `['slow', "R U R' U'"]` places four moves on beats 0, 4, 8 and 12 of the call. The compiler puts their reversed inverses on the same beats of the answer. Calls last 16 beats, or 8 beats for the short finale. Keep neighbouring timing windows separate and run the tests after editing.
 
-The audio clock drives scoring and rendering. Three.js projects 3D facelets and highway geometry onto canvas. The cube adapter uses the existing [gan-web-bluetooth](https://github.com/afedotov/gan-web-bluetooth) Gen2, Gen3 and Gen4 pairing path. Client-side game state lasts for the page session.
+The audio clock drives scoring and rendering. The highway moves at constant speed in world space. The rails, beat markers, tiles and target use one perspective projection in `src/rendering/plane.ts`. The tile center crosses the strike line at depth 1 on its scheduled beat. Labels stay upright for readability. Static lights and the track are painted once per layout.
+
+The live cube uses Three.js rotations and a canvas renderer. The cube adapter uses the existing [gan-web-bluetooth](https://github.com/afedotov/gan-web-bluetooth) Gen2, Gen3 and Gen4 pairing path. Only the two arrow preferences persist across page loads.
 
 ## GitHub Pages
 

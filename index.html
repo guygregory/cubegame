@@ -65,7 +65,7 @@
           </div>
           <div>
             <div id="grip-steps">
-              <span>R ↻</span><span data-icon="next"></span><span>R′ ↺</span>
+              <span data-cue="R">R</span><span data-icon="next"></span><span data-cue="R'">R′</span>
             </div>
             <p id="grip-message" aria-live="polite"></p>
             <button class="primary" data-action="songs" id="grip-next">Skip check</button>
@@ -77,9 +77,12 @@
         <div class="shell songs-shell">
           <h2 id="song-heading">Select track</h2>
           <div id="covers" role="group" aria-label="Tracks"></div>
-          <div class="levels" role="group" aria-label="Difficulty">
-            <button data-level="easy" aria-pressed="true">Easy</button>
-            <button data-level="hard" aria-pressed="false">Hard</button>
+          <div class="play-options">
+            <div class="levels" role="group" aria-label="Difficulty">
+              <button data-level="easy" aria-pressed="true">Easy</button>
+              <button data-level="hard" aria-pressed="false">Hard</button>
+            </div>
+            <button class="arrow-toggle" data-action="arrows" role="switch" aria-checked="true">Arrows <span></span></button>
           </div>
           <p id="level-details"></p>
           <div class="actions">

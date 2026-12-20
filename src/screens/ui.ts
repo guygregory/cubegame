@@ -4,7 +4,8 @@ import twist from './twist.svg'
 import rhythm from './rhythm.svg'
 import { songs, type Song } from '../charts/songs.ts'
 import { grade, type Feedback, type Round } from '../game/round.ts'
-import { colors, notation, type Difficulty, type Move } from '../game/model.ts'
+import { colors, inverse, notation, type Difficulty, type Face, type Move } from '../game/model.ts'
+import { cueIcon } from '../rendering/cues.ts'
 
 export function el<T extends HTMLElement = HTMLElement>(selector: string) {
   return document.querySelector<T>(selector)!
@@ -23,6 +24,9 @@ export type Panel = typeof panels[number]
 let toastTimer: number
 
 export function initialize() {
+  document.querySelectorAll<HTMLElement>('[data-cue]').forEach(node => {
+    node.insertAdjacentHTML('beforeend', cueIcon(node.dataset.cue as Move))
+  })
   document.querySelectorAll<HTMLElement>('[data-icon]').forEach(node => {
     node.innerHTML = icon(node.dataset.icon!)
   })
@@ -62,7 +66,12 @@ export function device(name: string) {
   el('#again').innerHTML = name ? icon('replay') + 'Play again' : icon('bluetooth') + 'Connect Cube'
 }
 
-export function selection(song: Song, level: Difficulty, count: number) {
+export function arrowSwitch(enabled: boolean) {
+  el('[data-action="arrows"]').setAttribute('aria-checked', String(enabled))
+}
+
+export function selection(song: Song, level: Difficulty, count: number, arrows: boolean) {
+  arrowSwitch(arrows)
   document.querySelectorAll<HTMLElement>('[data-track]').forEach((card, i) => {
     card.setAttribute('aria-pressed', String(songs[i] === song))
   })
@@ -102,23 +111,32 @@ function open(title: string, content: string, closable = true) {
 }
 
 export function help() {
+  const faces: [Face, string][] = [
+    ['R', 'Right'], ['U', 'Up'], ['F', 'Front'], ['L', 'Left'], ['D', 'Down'], ['B', 'Back'],
+  ]
   open('How to play', `
     <div class="guide">
-      <div class="example" aria-hidden="true"><b>R ↻</b><b>U′ ↺</b><b>F ↻</b></div>
-      <p><strong>Hold your GAN cube</strong> with white on top and green facing you. A scrambled cube works too.</p>
-      <p><strong>Read the tiles.</strong> R is right, U is up, F is front. On Hard, L is left, D is down and B is back.</p>
-      <p><strong>Turn on the beat</strong> as the tile crosses the glowing target. Turn a quarter clockwise looking at that face. A prime (′) means counterclockwise.</p>
-      <p><strong>Missed one?</strong> Keep going. Match the next tile to start a new combo.</p>
+      <p>Keep <strong>white up</strong> and <strong>green toward you</strong>. Any scramble works.</p>
+      <p>At the line, turn the indicated face ¼ turn clockwise as you look at it. A <strong>prime (′)</strong> means counterclockwise.</p>
+      <div class="move-key">${faces.map(([face, name]) => `
+        <div><strong>${name}</strong><div class="example" style="--face: var(--${face})">
+          ${[face, inverse(face)].map(move => `<b>${notation(move)}${cueIcon(move)}</b>`).join('')}
+        </div></div>`).join('')}
+      </div>
+      <p><strong>Arrows</strong> show the view from the front. R lifts the right column. U slides the top row left. B shows the back layer as seen through the cube.</p>
+      <p><strong>Missed one?</strong> Aim for the next tile.</p>
     </div>
     <button class="primary" data-action="preview">${icon('play')}Watch preview</button>`)
 }
 
-export function settings(offset: number, reduced: boolean) {
+export function settings(offset: number, reduced: boolean, level: Difficulty, arrows: boolean) {
   open('Settings', `
     <div class="settings">
       <label for="offset">Input delay <output id="delay">${offset} ms</output></label>
       <input id="offset" type="range" min="-200" max="300" step="5" value="${offset}">
       <p>If turns on the beat register late, increase this value. If they register early, decrease it.</p>
+      <label for="arrows">Turn arrows · ${level === 'easy' ? 'Easy' : 'Hard'} <input type="checkbox" id="arrows" ${arrows ? 'checked' : ''}></label>
+      <p>Each difficulty has its own setting. Change it here or when you select a track.</p>
       <label for="motion">Reduce motion <input type="checkbox" id="motion" ${reduced ? 'checked' : ''}></label>
       <p>Limits background animation, flashes and particles.</p>
     </div>
@@ -207,8 +225,8 @@ export function stats(round: Round) {
 export function feedback(event: Feedback, reduced: boolean, combo: number) {
   if (!reduced && combo) {
     const milestone = combo === 10 || combo % 25 === 0
-    el('.combo').animate([
-      { scale: milestone ? '1.42' : '1.15', filter: 'brightness(1.8)' },
+    el('#combo').animate([
+      { scale: milestone ? '1.28' : '1.12', filter: 'brightness(1.65)' },
       { scale: '1', filter: 'brightness(1)' },
     ], { duration: milestone ? 400 : 170, easing: 'ease-out' })
   }

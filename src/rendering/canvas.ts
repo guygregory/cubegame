@@ -7,7 +7,9 @@ export function fit(canvas: HTMLCanvasElement, maxRatio = 2) {
     canvas.width = Math.round(w * ratio)
     canvas.height = Math.round(h * ratio)
   }
-  ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+  // Static and dynamic layers may have different backing resolutions.
+  // Use the actual rounded dimensions so their logical corners coincide.
+  ctx.setTransform(canvas.width / (w || 1), 0, 0, canvas.height / (h || 1), 0, 0)
   ctx.clearRect(0, 0, w, h)
   return { ctx, w, h }
 }

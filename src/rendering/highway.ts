@@ -1,82 +1,60 @@
-import { PerspectiveCamera, Vector3 } from 'three'
 import { beatTime, colors, type Face, type Move, type SongChart } from '../game/model.ts'
 import type { Feedback, Round } from '../game/round.ts'
-import { fit, glow, surface } from './canvas.ts'
+import { fit, glow } from './canvas.ts'
+import { Keys } from './keys.ts'
+import { distanceAt, farZ, nearZ, Plane, travel } from './plane.ts'
+import { cyan, pink, spectrum } from './road.ts'
 
-const tau = Math.PI * 2
+type Context = CanvasRenderingContext2D
+const clamp = (value: number) => Math.min(1, Math.max(0, value))
 
-// Ease the distant portion of the approach so even adjacent beats are legible.
-// The camera projects a point at depth 1 onto the receptor at 82% screen height.
-export function depthAt(remaining: number, approach: number) {
-  const progress = 1 - remaining / approach
-  return 0.1 + 0.9 * progress / (1.58 - 0.58 * progress)
-}
-
-export function tileScale(depth: number) {
-  return 0.31 + depth * 0.69
-}
-
-function tileTexture(move: Move) {
-  const ctx = surface(440, 300)
-  const color = colors[move[0] as Face]
-  const ink = '#0a1025'
-  ctx.lineJoin = 'round'
-  // Slightly tapered top edge follows the plane of the highway.
-  function plate(y: number, fill: string | CanvasGradient, stroke: string, width: number) {
-    ctx.save()
-    ctx.translate(0, y)
+function bars(ctx: Context, p: Plane, chart: SongChart, time: number, approach: number, pulse: number) {
+  const beatMs = 60000 / chart.bpm
+  const beat = (time - chart.offsetMs) / beatMs
+  const beatsPerZ = travel(approach) / beatMs
+  const split = spectrum(ctx, p)
+  // Include a line until its trailing edge has left the viewport. No
+  // modulo scrolling, frame counters or clipping at an integer beat.
+  const first = Math.ceil(beat + (nearZ - 1.03) * beatsPerZ)
+  const last = Math.floor(beat + (farZ - 1) * beatsPerZ)
+  // Clip the moving markings behind the fixed receptor. Each marking
+  // has a constant extent in Z, including its luminous end caps.
+  const mask = p.target(1.027)
+  mask.rect(0, p.y(farZ), 2 * p.cx, p.y(nearZ) - p.y(farZ))
+  ctx.save()
+  ctx.clip(mask, 'evenodd')
+  const stripe = (a: number, b: number, z: number, depth: number) => {
     ctx.beginPath()
-    ctx.moveTo(72, 24)
-    ctx.lineTo(368, 24)
-    ctx.quadraticCurveTo(394, 24, 398, 48)
-    ctx.lineTo(420, 218)
-    ctx.quadraticCurveTo(424, 249, 395, 249)
-    ctx.lineTo(45, 249)
-    ctx.quadraticCurveTo(16, 249, 20, 218)
-    ctx.lineTo(42, 48)
-    ctx.quadraticCurveTo(46, 24, 72, 24)
-    ctx.fillStyle = fill
-    ctx.fill()
-    ctx.strokeStyle = stroke
-    ctx.lineWidth = width
-    ctx.stroke()
-    ctx.restore()
-  }
-  plate(18, ink, color, 5)
-  plate(12, color + '88', ink, 7)
-  plate(0, color, '#ffffffc9', 5)
-  const gloss = ctx.createLinearGradient(0, 22, 0, 252)
-  gloss.addColorStop(0, '#ffffff99')
-  gloss.addColorStop(0.5, '#ffffff11')
-  gloss.addColorStop(0.51, '#ffffff00')
-  gloss.addColorStop(1, '#06012533')
-  plate(0, gloss, '#ffffff55', 10)
-  ctx.fillStyle = ink
-  ctx.font = '900 184px Saira, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.fillText(move[0], move.length === 1 ? 151 : 130, 202)
-  if (move.length === 2) {
-    ctx.beginPath()
-    ctx.moveTo(216, 52)
-    ctx.lineTo(249, 52)
-    ctx.lineTo(222, 111)
-    ctx.lineTo(199, 111)
+    ctx.moveTo(p.x(a, z + depth), p.y(z + depth))
+    ctx.lineTo(p.x(b, z + depth), p.y(z + depth))
+    ctx.lineTo(p.x(b, z - depth), p.y(z - depth))
+    ctx.lineTo(p.x(a, z - depth), p.y(z - depth))
     ctx.fill()
   }
-  ctx.translate(move.length === 1 ? 306 : 321, 143)
-  ctx.scale(move.length === 1 ? 1 : -1, 1)
-  ctx.lineWidth = 17
-  ctx.lineCap = 'round'
-  ctx.strokeStyle = ink
-  ctx.beginPath()
-  ctx.arc(0, 0, 43, 0.62, 5.9)
-  ctx.stroke()
-  ctx.beginPath()
-  ctx.moveTo(12, -28)
-  ctx.lineTo(45, -6)
-  ctx.lineTo(64, -43)
-  ctx.stroke()
-  return ctx.canvas
+  for (let i = last; i >= first; i--) {
+    const z = distanceAt(beatTime(chart, i) - time, approach)
+    const measure = i % 4 === 0
+    const fade = clamp((farZ - z) / .95) * clamp(Math.abs(z - 1) / .032)
+    ctx.fillStyle = split
+    ctx.globalAlpha = fade * (measure ? .72 : .4)
+    stripe(-p.rail * .92, p.rail * .92, z, measure ? .0019 : .0011)
+    ctx.globalAlpha = fade
+    for (const sign of [-1, 1]) {
+      const side = sign * p.rail
+      ctx.fillStyle = sign < 0 ? cyan : pink
+      stripe(side * .83, side * .91, z, measure ? .011 : .0065)
+      if (measure) {
+        ctx.fillStyle = '#ffffffed'
+        stripe(side * .836, side * .904, z, .002)
+      }
+    }
+  }
+  ctx.restore()
+  if (pulse > .025) {
+    ctx.globalAlpha = pulse * .7
+    glow(ctx, p.cx, p.y(farZ), p.rail * .55, p.rise * .06, '#b5acff')
+    ctx.globalAlpha = 1
+  }
 }
 
 interface Particle {
@@ -88,14 +66,13 @@ interface Particle {
 
 export class Highway {
   private canvas: HTMLCanvasElement
-  private camera = new PerspectiveCamera(90, 1, 0.1, 50)
-  private point = new Vector3()
-  private tiles = new Map<Move, HTMLCanvasElement>()
+  private keys = new Keys()
   private particles: Particle[] = Array.from({ length: 64 }, () => ({ born: -Infinity, x: 0, y: 0, color: '' }))
   private nextParticle = 0
   private flashAt = -Infinity
   private flashColor = ''
-  private missed?: { move: Move; time: number }
+  private hit = false
+  private missed: { move: Move; time: number }[] = []
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
@@ -103,7 +80,7 @@ export class Highway {
 
   reset() {
     this.flashAt = -Infinity
-    this.missed = undefined
+    this.missed.length = 0
     for (const particle of this.particles) particle.born = -Infinity
   }
 
@@ -112,165 +89,76 @@ export class Highway {
     const color = bad ? '#ff2864' : colors[event.move[0] as Face]
     this.flashAt = time
     this.flashColor = color
-    if (event.judgement === 'miss') this.missed = { move: event.move, time: time - inputOffset - event.delta }
+    this.hit = !bad
+    if (event.judgement === 'miss') this.missed.push({ move: event.move, time: time - inputOffset - event.delta })
     if (bad || reduced) return
-    for (let i = 0; i < 22; i++) {
+    for (let i = 0; i < 18; i++) {
       const p = this.particles[this.nextParticle++ % this.particles.length]
-      const direction = Math.random() * tau
-      const radius = Math.random() * 0.25 + 0.12
       p.born = time
-      p.x = Math.cos(direction) * radius
-      p.y = Math.sin(direction) * radius - 0.08
-      p.color = i % 4 === 0 ? '#ffffff' : color
+      p.x = (i % 2 ? 1 : -1) * (1.1 + 2.45 * Math.random())
+      p.y = Math.random() * 3.1 - 2.7
+      p.color = i % 3 === 0 ? '#ffffff' : color
     }
   }
 
-  draw(chart: SongChart, round: Round, time: number, reduced: boolean, conserve: boolean) {
+  draw(chart: SongChart, round: Round, time: number, reduced: boolean, conserve: boolean, arrows: boolean) {
     const { ctx, w, h } = fit(this.canvas, conserve ? 1 : 1.75)
     if (!h || !w) return
-    if (this.camera.aspect !== w / h) {
-      this.camera.aspect = w / h
-      this.camera.updateProjectionMatrix()
-    }
-    const halfWidth = Math.min(0.82 * w / h, 1.12)
-    const cx = w / 2
-    const yHit = h * 0.82
-    const tileWidth = Math.min(h * 0.208, w * 0.42)
+    const p = new Plane(w, h)
     const approach = round.windows.approach
     const beat = (time - chart.offsetMs) * chart.bpm / 60000
-    const flash = Math.max(0, Math.min(1, 1 - (time - this.flashAt) / 260))
+    const flash = clamp(1 - (time - this.flashAt) / 280)
     const pulse = reduced ? 0 : (1 - (beat - Math.floor(beat))) ** 3
-    const light = Math.min(1, 0.7 + pulse * 0.25 + Math.min(round.combo / 200, 0.25))
+    bars(ctx, p, chart, time, approach, pulse)
 
-    // The runway is a strip in the XZ plane. Reuse the same camera and
-    // projection for the rails, moving bar lines and the centers of the tiles.
-    const project = (side: number, depth: number) => {
-      const p = this.point.set(halfWidth * side, -1.42, -1 / depth).project(this.camera)
-      return [cx + p.x * cx, h * (0.11 - p.y * 0.5)] as const
-    }
-    const lane = (side: number, depth: number) => ctx.lineTo(...project(side, depth))
-    const start = 0.06
-    const end = 1.27
-    ctx.beginPath()
-    ctx.moveTo(...project(-1, start))
-    lane(1, start)
-    lane(1, end)
-    lane(-1, end)
-    ctx.closePath()
-    const track = ctx.createLinearGradient(0, h * 0.12, 0, h)
-    track.addColorStop(0, '#24155900')
-    track.addColorStop(0.14, '#171144f5')
-    track.addColorStop(0.85, '#080729fb')
-    track.addColorStop(1, '#100c35cc')
-    ctx.fillStyle = track
-    ctx.fill()
-
-    const split = ctx.createLinearGradient(cx - w * 0.22, 0, cx + w * 0.22, 0)
-    split.addColorStop(0, '#21e9ff')
-    split.addColorStop(0.5, '#cc99ff')
-    split.addColorStop(1, '#ff44cc')
-    for (const side of [-1, 1]) {
-      const rail = side < 0 ? '#23eaff' : '#ff38c9'
-      ctx.strokeStyle = rail
-      for (const offset of [0.5, 0.9, 1.075]) {
-        ctx.globalAlpha = offset === 0.5 ? 0.14 : 0.45
-        ctx.lineWidth = 1.25
-        ctx.beginPath()
-        ctx.moveTo(...project(side * offset, start))
-        lane(side * offset, end)
-        ctx.stroke()
+    if (flash) {
+      ctx.globalAlpha = flash
+      ctx.strokeStyle = this.flashColor
+      ctx.lineWidth = p.tile * .085
+      ctx.stroke(p.target())
+      if (!reduced) glow(ctx, p.cx, p.y(1), p.tile * 1.8, p.tile * .74, this.flashColor + 'ad')
+      if (this.hit && !reduced && !conserve) {
+        ctx.globalAlpha = flash * flash
+        ctx.lineWidth = p.tile * .035
+        ctx.stroke(p.target(1 + (1 - flash) * .42))
       }
-      ctx.globalAlpha = light
-      ctx.beginPath()
-      ctx.moveTo(...project(side, start))
-      lane(side, end)
-      ctx.lineWidth = 3
-      ctx.shadowColor = rail
-      ctx.shadowBlur = reduced || conserve ? 0 : 14
-      ctx.stroke()
-      ctx.shadowBlur = 0
-      ctx.strokeStyle = '#ffffff'
-      ctx.lineWidth = 1
-      ctx.stroke()
     }
-    ctx.globalAlpha = 1
-    glow(ctx, cx, h * 0.155, h * 0.15, h * 0.026, '#a751ff99')
-    glow(ctx, cx, h * 0.155, h * 0.065, h * 0.006, '#e4acff')
-    ctx.strokeStyle = split
-    for (let i = Math.floor(beat) - 1; i <= beat + approach * chart.bpm / 60000; i++) {
-      const depth = depthAt(beatTime(chart, i) - time, approach)
-      ctx.globalAlpha = (i % 4 === 0 ? 0.62 : 0.28) * Math.min(depth * 3, 1)
-      ctx.lineWidth = i % 4 === 0 ? 2 : 1
-      ctx.beginPath()
-      ctx.moveTo(...project(-1, depth))
-      lane(1, depth)
-      ctx.stroke()
-      ctx.lineWidth = Math.max(1, depth * 5)
-      ctx.beginPath()
-      for (const side of [-1, 1]) {
-        ctx.moveTo(...project(side * 0.92, depth))
-        lane(side * 1.055, depth)
-      }
-      ctx.stroke()
-    }
-    ctx.globalAlpha = 1
-    const width = cx - project(-1, 1)[0]
-    glow(ctx, cx, yHit, width * 1.1, tileWidth * 0.78, flash ? this.flashColor + '80' : '#8947ff77')
-    ctx.fillStyle = split
-    ctx.fillRect(cx - width, yHit - 2, width * 2, 4)
-    ctx.fillStyle = '#fff'
-    ctx.fillRect(cx - width, yHit - 0.75, width * 2, 1.5)
-    ctx.save()
-    ctx.translate(cx, yHit)
-    const rx = tileWidth * 0.54, ry = tileWidth * 0.36
-    ctx.beginPath()
-    ctx.roundRect(-rx, -ry, rx * 2, ry * 2, 14)
-    ctx.fillStyle = '#161234'
-    ctx.fill()
-    ctx.lineWidth = 3.5
-    ctx.shadowBlur = 13
-    ctx.shadowColor = flash ? this.flashColor : '#915aff'
-    ctx.strokeStyle = flash ? this.flashColor : '#ffffff'
-    ctx.stroke()
-    ctx.shadowBlur = 0
-    for (const sign of [-1, 1]) {
-      ctx.beginPath()
-      ctx.moveTo(sign * (rx + 9), 0)
-      ctx.lineTo(sign * (rx + 23), -10)
-      ctx.lineTo(sign * (rx + 23), 10)
-      ctx.fillStyle = '#fff'
-      ctx.fill()
-    }
-    ctx.restore()
 
+    // Let distant caps emerge from the light. They reach full contrast
+    // for the entire approach window, even in a dense run.
+    const lead = p.leadTime(approach)
     const tile = (move: Move, remaining: number) => {
-      const depth = depthAt(remaining, approach)
-      const size = tileWidth * tileScale(depth)
-      const [, y] = project(0, depth)
-      if (!this.tiles.has(move)) this.tiles.set(move, tileTexture(move))
-      ctx.globalAlpha = Math.max(0, Math.min(1, (approach - remaining) / 220, (h * 1.04 - y) / (h * 0.09)))
-      ctx.drawImage(this.tiles.get(move)!, cx - size / 2, y - size * 150 / 440, size, size * 300 / 440)
+      const z = distanceAt(remaining, approach)
+      if (z + p.halfLength <= nearZ) return
+      const emerge = clamp((lead - remaining) / (lead - approach)) ** 2
+      const exit = clamp((h * .91 - p.y(z)) / (h * .076))
+      ctx.globalAlpha = emerge * exit
+      if (ctx.globalAlpha > .012) this.keys.draw(ctx, p, z, move, arrows)
     }
-    for (let i = round.index; i < round.notes.length; i++) {
+    let end = round.index
+    while (end < round.notes.length && round.notes[end].time - time < lead) end++
+    for (let i = end - 1; i >= round.index; i--) {
       const note = round.notes[i]
-      if (note.time - time > approach) break
       tile(note.move, note.time - time)
     }
-    if (this.missed && time - this.missed.time < 520) tile(this.missed.move, this.missed.time - time)
-    ctx.globalAlpha = 1
+    while (this.missed.length && distanceAt(this.missed[0].time - time, approach) < nearZ) this.missed.shift()
+    for (const note of this.missed) tile(note.move, note.time - time)
 
-    if (flash && !reduced) {
-      ctx.globalAlpha = flash
-      glow(ctx, cx, yHit, tileWidth * 1.4, tileWidth * 0.6, this.flashColor)
-      ctx.globalAlpha = 1
-    }
-    for (const p of this.particles) {
-      const age = (time - p.born) / 480
+    // Short streaks follow the ballistic arc at the strike line. Both
+    // ends are sampled in audio time, so the trails don't depend on fps.
+    for (const spark of this.particles) {
+      const age = (time - spark.born) / 440
       if (age < 0 || age > 1) continue
+      const tail = Math.max(0, age - .063)
+      const origin = p.cx + Math.sign(spark.x) * p.targetHalfWidth
+      const y = (t: number) => p.y(1) + p.tile * (spark.y * t + 1.48 * t * t)
       ctx.globalAlpha = 1 - age
-      ctx.fillStyle = p.color
-      const distance = (1 - (1 - age) ** 2) * Math.min(w, h)
-      ctx.fillRect(cx + p.x * distance, yHit + p.y * distance + 54 * age * age, 5, 5)
+      ctx.strokeStyle = spark.color
+      ctx.lineWidth = p.tile * (.036 - .025 * age)
+      ctx.beginPath()
+      ctx.moveTo(origin + p.tile * spark.x * tail, y(tail))
+      ctx.lineTo(origin + p.tile * spark.x * age, y(age))
+      ctx.stroke()
     }
     ctx.globalAlpha = 1
   }

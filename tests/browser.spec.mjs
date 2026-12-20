@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { songs, chartFor } from '../src/charts/songs.ts'
 import { beatTime } from '../src/game/model.ts'
+import { Plane, strike } from '../src/rendering/plane.ts'
 
 const dev = 'http://127.0.0.1:5175/?sim'
 
@@ -59,8 +60,75 @@ test('controls remain in view on portrait and landscape phones', async ({ page }
     await expect(page.locator('#start')).toBeInViewport({ ratio: 1 })
     await page.getByRole('button', { name: 'Tracks' }).click()
     await expect(page.locator('#play')).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('switch', { name: 'Arrows' })).toBeInViewport({ ratio: 1 })
     await expect(page.getByRole('button', { name: 'Preview' })).toBeInViewport({ ratio: 1 })
   }
+})
+
+test('arrows default to Easy only and remember each difficulty separately', async ({ page }) => {
+  await page.goto('./')
+  const toggle = page.getByRole('switch', { name: 'Arrows' })
+  await page.getByRole('button', { name: 'Tracks' }).click()
+  await expect(toggle).toBeChecked()
+  await page.getByRole('button', { name: 'Hard' }).click()
+  await expect(toggle).not.toBeChecked()
+  await toggle.click()
+  await page.getByRole('button', { name: 'Easy' }).click()
+  await expect(toggle).toBeChecked()
+  await toggle.press('Space')
+  await expect(toggle).not.toBeChecked()
+  await page.reload()
+  await page.getByRole('button', { name: 'Tracks' }).click()
+  await expect(toggle).not.toBeChecked()
+  await page.getByRole('button', { name: 'Hard' }).click()
+  await expect(toggle).toBeChecked()
+})
+
+test('when browser storage is blocked the switch still works during play', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', { get() { throw new Error('Storage denied') } })
+  })
+  await pair(page)
+  const width = 1024, height = 768
+  await page.setViewportSize({ width, height })
+  const p = new Plane(width, height)
+  const toggle = page.getByRole('switch', { name: 'Arrows' })
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  await page.locator('#play').click()
+  await expect(page.locator('#playfield')).toBeVisible()
+
+  // Inspect the ink on the right of the very same red R at the strike
+  // line. The prime and the letter are outside this sample.
+  const chart = chartFor(songs[0], 'easy')
+  const first = beatTime(chart, chart.notes[0].beat)
+  const ink = () => page.locator('#highway').evaluate((canvas, { x, y, side }) => {
+    const ratio = canvas.width / canvas.clientWidth
+    const pixels = canvas.getContext('2d').getImageData(x * ratio, y * ratio, side * ratio, side * ratio).data
+    let dark = 0, red = 0
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 3] < 200) continue
+      if (pixels[i] < 64) dark++
+      if (pixels[i] > 180) red++
+    }
+    return { red, dark }
+  }, { x: p.cx + p.tile * .48, y: height * strike - p.tile * .16, side: p.tile * .32 })
+  await seek(page, first)
+  await expect.poll(async () => (await ink()).red).toBeGreaterThan(200)
+  expect((await ink()).dark).toBe(0)
+  await page.getByRole('button', { name: 'Pause' }).click()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('checkbox', { name: /Turn arrows/ }).check()
+  await page.getByRole('button', { name: 'Done' }).click()
+  await page.getByRole('button', { name: 'Resume' }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await seek(page, first)
+  await expect.poll(async () => (await ink()).dark).toBeGreaterThan(60)
+  // The frozen frame is also the exact end of the resume count-in.
+  // Let playback cross that boundary before dispatching the key event.
+  await seek(page, first + 30)
+  await page.keyboard.press('r')
+  await expect(page.locator('#points')).toHaveText('001,000')
 })
 
 // Use the browser's MP3 decoder and normal scheduling. Override only its
@@ -90,6 +158,56 @@ async function pair(page) {
 }
 
 const seek = (page, time) => page.evaluate(ms => { window.position = ms }, time)
+
+test.describe('projected highway', () => {
+  // The sky and moving canvas use different backing resolutions here.
+  test.use({ deviceScaleFactor: 2, reducedMotion: 'reduce' })
+
+  test('the rendered key fits the target at the beat after rotation and clock corrections', async ({ page }) => {
+    await pair(page)
+    await page.locator('#play').click()
+    await expect(page.locator('#playfield')).toBeVisible()
+    const chart = chartFor(songs[0], 'easy')
+    const first = beatTime(chart, chart.notes[0].beat)
+    await seek(page, first)
+    const progress = () => page.locator('#progress').evaluate(el => el.style.transform)
+    await expect.poll(progress).not.toBe('scaleX(0)')
+    for (const [width, height] of [[1031, 753], [393, 851]]) {
+      await page.setViewportSize({ width, height })
+      const p = new Plane(width, height)
+      await expect.poll(() => page.locator('#sky').evaluate(el => el.width)).toBe(Math.round(width * 1.6))
+      await expect.poll(() => page.locator('#highway').evaluate(el => el.width)).toBe(Math.round(width * 1.75))
+      // Sample both straight sections of the curved trapezoids. The
+      // moving key is opaque. Its fixed surround has a bright white rim.
+      for (const z of [1.05, .95]) {
+        const [rim, key] = await page.evaluate(({ y, extent }) => ['sky', 'highway'].map(id => {
+          const canvas = document.getElementById(id)
+          const ratio = canvas.width / canvas.clientWidth
+          const row = canvas.getContext('2d').getImageData(0, y * canvas.height / canvas.clientHeight, canvas.width, 1).data
+          const edge = []
+          for (let i = 0; i < canvas.width; i++) {
+            const x = (i + .5) / ratio - canvas.clientWidth / 2
+            if (Math.abs(x) > extent) continue
+            const [r, g, b, a] = row.subarray(i * 4, i * 4 + 4)
+            if (id === 'sky' ? Math.min(r, g, b) > 220 : a > 220) edge.push(x)
+          }
+          return [edge[0], edge.at(-1)]
+        }), { y: p.y(z), extent: p.targetHalfWidth * 1.2 })
+        for (const [i, side] of [-1, 1].entries()) {
+          expect(Math.abs(rim[i] - side * p.targetHalfWidth / z)).toBeLessThan(4)
+          expect(Math.abs(key[i] - side * p.tile / z)).toBeLessThan(2)
+          expect(Math.abs(key[i])).toBeLessThan(Math.abs(rim[i]))
+        }
+      }
+    }
+    const before = await progress()
+    await seek(page, first - 40)
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    expect(await progress()).toBe(before)
+    await seek(page, first + 60)
+    await expect.poll(progress).not.toBe(before)
+  })
+})
 
 test('turns, pause, disconnect and reconnect preserve a single round', async ({ page }) => {
   await pair(page)
