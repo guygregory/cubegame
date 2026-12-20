@@ -182,6 +182,7 @@ for (const difficulty of ['easy', 'hard']) {
       })
       mixed.advance(song.endMs)
       assert.equal(perfect.fullCombo, true)
+      assert.equal(perfect.success, 100)
       assert.equal(perfect.accuracy, 100)
       assert.equal(grade(perfect.accuracy), 'S')
       assert.equal(perfect.longest, chart.notes.length)
@@ -189,6 +190,7 @@ for (const difficulty of ['easy', 'hard']) {
       assert.equal(mixed.longest, 4)
       assert.equal(mixed.counts.miss, Math.ceil(chart.notes.length / 5))
       assert.equal(mixed.index, chart.notes.length)
+      assert.equal(mixed.success, 100 * (chart.notes.length - mixed.counts.miss) / chart.notes.length)
       assert.ok(mixed.score > 0 && mixed.score < perfect.score)
       assert.ok(mixed.accuracy > 55 && mixed.accuracy < 70)
     })
@@ -197,6 +199,7 @@ for (const difficulty of ['easy', 'hard']) {
 
 test('a wrong face or direction breaks the combo and can be corrected', () => {
   const round = shortRound()
+  assert.equal(round.success, 0)
   round.turn('U', 1015)
   assert.equal(round.turn('F', 1915).judgement, 'wrong')
   assert.equal(round.turn('R', 2015).judgement, 'wrong')
@@ -204,6 +207,7 @@ test('a wrong face or direction breaks the combo and can be corrected', () => {
   assert.equal(round.combo, 0)
   assert.equal(round.turn("R'", 2165).judgement, 'great')
   assert.equal(round.score, 1750)
+  assert.equal(round.success, 100)
   assert.equal(round.accuracy, 87.5)
   assert.equal(round.fullCombo, false)
   assert.equal(round.longest, 1)

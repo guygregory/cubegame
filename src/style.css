@@ -360,7 +360,7 @@ body[data-screen="playfield"] #stage { filter: none }
 }
 .readout span { font: 700 clamp(11px, 1.95dvh, 24px) "Space Grotesk", sans-serif; letter-spacing: .16em; display: block }
 .readout strong { font-size: min(5.65dvh, 5.25vw); line-height: 1.18; color: var(--accent); text-shadow: 0 0 18px #00c7ff85, 0 .055em #024e8d }
-.accuracy { left: 14.5%; translate: -50% }
+.success { left: 14.5%; translate: -50% }
 .combo { --accent: #ff83db; right: 14.5%; translate: 50% }
 .combo strong { display: inline-block; text-shadow: 0 0 18px #ff009588, 0 .055em #6f0979 }
 .combo b { font-size: min(3dvh, 3.4vw); margin-left: .28em; color: #ffe674 }
@@ -472,7 +472,7 @@ input[type=checkbox] { width: 23px }
   .now-playing { width: 46vw }
   .now-playing strong { font-size: clamp(14px, 3.9vw, 26px) }
   .readout { top: 15.5%; width: 25%; padding-block: 1.75vw }
-  .accuracy { left: 16% }
+  .success { left: 16% }
   .combo { right: 16% }
   .readout strong { font-size: 5.55vw }
   .readout span { font-size: min(2.8vw, 16px); letter-spacing: .11em }

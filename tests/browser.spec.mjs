@@ -245,6 +245,27 @@ test('turns, pause, disconnect and reconnect preserve a single round', async ({ 
   await expect(page.locator('#points')).toHaveText('000,000')
 })
 
+test('Success counts every hit equally and results keep separate timing buckets', async ({ page }) => {
+  await pair(page)
+  await page.locator('#play').click()
+  await expect(page.locator('.success')).toBeVisible()
+  await expect(page.locator('.success span')).toHaveText('Success')
+  await expect(page.locator('#percent')).toHaveText('—')
+  const chart = chartFor(songs[0], 'easy')
+  for (const [i, delay] of [0, 140, 230].entries()) {
+    const { move, beat } = chart.notes[i]
+    await seek(page, beatTime(chart, beat) + delay)
+    await page.keyboard.press((move.length === 2 ? 'Shift+' : '') + move[0].toLowerCase())
+  }
+  await expect(page.locator('#percent')).toHaveText('100.0%')
+  await seek(page, beatTime(chart, chart.notes[3].beat) + 350)
+  await expect(page.locator('#percent')).toHaveText('75.0%')
+  await seek(page, songs[0].endMs + 1)
+  await expect(page.locator('#result-score')).toHaveText('002,150')
+  await expect(page.locator('#result-stats > div').first()).toHaveText(`${(300 / chart.notes.length).toFixed(1)}%Success`)
+  await expect(page.locator('.breakdown span')).toHaveText(['perfect1', 'great1', 'good1', `miss${chart.notes.length - 3}`])
+})
+
 test('Hard chart ends in a full combo when every move is received on time', async ({ page }) => {
   await pair(page)
   await page.locator('[data-track="2"]').click()

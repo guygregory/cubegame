@@ -33,6 +33,12 @@ export class Round {
     return this.combo >= 50 ? 4 : this.combo >= 25 ? 3 : this.combo >= 10 ? 2 : 1
   }
 
+  get success() {
+    const { perfect, great, good } = this.counts
+    return this.index ? 100 * (perfect + great + good) / this.index : 0
+  }
+
+  // Letter grades still use timing-weighted points before multipliers.
   get accuracy() {
     const { perfect, great, good } = this.counts
     return this.index ? (perfect * points.perfect + great * points.great + good * points.good) / (10 * this.index) : 0

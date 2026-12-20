@@ -48,7 +48,9 @@ On **Grip check**, choose **Cube out of sync?**. Hold the white center up and gr
 | Good | ±280 ms | ±200 ms | 400 |
 | Miss | Outside window | Outside window | 0 |
 
-A wrong turn breaks the combo. You can still hit the note before its window closes. The multiplier becomes ×2 at 10, ×3 at 25 and ×4 at 50 consecutive hits. Accuracy uses points before multipliers. S starts at 95%, A at 90%, B at 80% and C at 70%. A full combo requires every note with no wrong turns.
+**Success** is the percentage of judged notes rated Perfect, Great or Good. Each counts as one hit. During play, the total includes only notes judged so far. At the end, it includes the whole track.
+
+A wrong turn breaks the combo. You can still hit the note before its window closes. The multiplier becomes ×2 at 10, ×3 at 25 and ×4 at 50 consecutive hits. Letter grades use points earned as a percentage of possible points before multipliers. S starts at 95%, A at 90%, B at 80% and C at 70%. A full combo requires every note with no wrong turns.
 
 - **Settings → Input delay** compensates for hardware timing. If on-beat turns register late, increase the value. For early turns, decrease it. Use speakers or wired headphones when checking timing.
 - **Settings → Reduce motion** limits extra movement and particles. It defaults to the browser's motion preference.

@@ -204,7 +204,7 @@ export function prepareHud(song: Song, level: Difficulty, preview: boolean, devi
   write('#live-status span', preview ? 'Track preview' : deviceName)
   el('#preview-tag').hidden = !preview
   el('#points').hidden = preview
-  el('.accuracy').hidden = preview
+  el('.success').hidden = preview
   el('.combo').hidden = preview
   const pause = el('#pause')
   pause.innerHTML = icon(preview ? 'close' : 'pause')
@@ -217,7 +217,7 @@ const scoreText = (round: Round) => round.score.toLocaleString('en-US', { minimu
 
 export function stats(round: Round) {
   write('#points', scoreText(round))
-  write('#percent', round.index ? `${round.accuracy.toFixed(1)}%` : '—')
+  write('#percent', round.index ? `${round.success.toFixed(1)}%` : '—')
   write('#combo', String(round.combo))
   write('#multiplier', round.multiplier === 1 ? '' : `×${round.multiplier}`)
 }
@@ -250,7 +250,7 @@ export function results(song: Song, difficulty: Difficulty, round: Round) {
   write('#grade', grade(round.accuracy))
   write('#result-score', scoreText(round))
   el('#result-stats').innerHTML = `
-    <div><b>${round.accuracy.toFixed(1)}%</b>Accuracy</div>
+    <div><b>${round.success.toFixed(1)}%</b>Success</div>
     <div><b>${round.longest}</b>Best combo</div>
     <div class="breakdown">${Object.entries(round.counts).map(([name, value]) =>
       `<span data-result="${name}">${name}<b>${value}</b></span>`).join('')}</div>`
