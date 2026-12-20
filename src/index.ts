@@ -376,7 +376,7 @@ function frame(time: number) {
   stage.draw(time, reduced, pulse, conserve)
   if (time - previousFrame >= 1000 / 45) {
     if (panel === 'home') model.draw(hero, cube.name ? 'live' : 'demo', time, reduced)
-    if (panel === 'grip') model.draw(live, 'live', time, reduced)
+    if (panel === 'grip') model.draw(live, 'grip', time, reduced)
     previousFrame = time
   }
 }

@@ -333,8 +333,25 @@ test('cancelled Bluetooth pairing leaves the title screen ready to try again', a
   }
 })
 
-test('title mirrors the grip check, subsequent turns and disconnect', async ({ page }) => {
-  // Fix the demo pose and canvas dimensions so we can compare rendered stickers.
+function sampleCube(page) {
+  return page.locator('#hero:visible, #live:visible').evaluate(canvas => {
+    const color = (x, y) => {
+      const [r, g, b] = canvas.getContext('2d').getImageData(canvas.width * x, canvas.height * y, 1, 1).data
+      if (Math.min(r, g, b) > 150) return 'white'
+      if (r > 180 && g > 160) return 'yellow'
+      if (r > 160 && g < 100) return 'red'
+      if (g > 160 && r < 100 && g > b) return 'green'
+      return 'other'
+    }
+    // Grip check shows the white top and all three front columns.
+    if (canvas.id === 'live') return [color(.5, .25), color(.5, .6), color(.29, .6), color(.71, .6)]
+    // The title also shows the right face.
+    return [color(.5, .234), color(.345, .598), color(.751, .555), color(.523, .645)]
+  })
+}
+
+test('title mirrors grip check stickers from its own angle and resets on disconnect', async ({ page }) => {
+  // Fix the demo pose and sample the front-right sticker in each view.
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto(dev)
   await page.addStyleTag({ content: '#hero, #live { width: 240px; height: 240px }' })
@@ -343,15 +360,15 @@ test('title mirrors the grip check, subsequent turns and disconnect', async ({ p
   const demo = await image('#hero')
   await page.locator('#start').click()
   await page.waitForFunction(() => document.querySelector('#live').width === 240)
-  const solved = await image('#live')
+  const sample = () => sampleCube(page)
+  await expect.poll(sample).toEqual(['white', 'green', 'green', 'green'])
   await page.keyboard.press('r')
-  await expect.poll(async () => await image('#live') !== solved).toBe(true)
-  const turned = await image('#live')
+  await expect.poll(sample).toEqual(['white', 'green', 'green', 'yellow'])
   await page.locator('#grip-next').click()
   await page.getByRole('button', { name: 'Back' }).click()
-  await expect.poll(async () => await image('#hero') === turned).toBe(true)
+  await expect.poll(sample).toEqual(['white', 'green', 'red', 'yellow'])
   await page.keyboard.press('Shift+r')
-  await expect.poll(async () => await image('#hero') === solved).toBe(true)
+  await expect.poll(sample).toEqual(['white', 'green', 'red', 'green'])
   await page.keyboard.press('Delete')
   await expect.poll(async () => await image('#hero') === demo).toBe(true)
 })
@@ -452,19 +469,9 @@ test('ready grip sets the gyro reference without changing stickers', async ({ pa
   }))
   await page.goto(dev)
   await page.locator('#start').click()
-  const sample = () => page.locator('#hero:visible, #live:visible').evaluate(canvas => {
-    const color = (x, y) => {
-      const [r, g, b] = canvas.getContext('2d').getImageData(canvas.width * x, canvas.height * y, 1, 1).data
-      if (Math.min(r, g, b) > 150) return 'white'
-      if (r > 180 && g > 160) return 'yellow'
-      if (r > 160 && g < 100) return 'red'
-      if (g > 160 && r < 100 && g > b) return 'green'
-      return 'other'
-    }
-    // U, F and R centers plus the front-right edge after the initial R turn.
-    return [color(.5, .234), color(.345, .598), color(.751, .555), color(.523, .645)]
-  })
-  const ready = ['white', 'green', 'red', 'yellow']
+  const sample = () => sampleCube(page)
+  const ready = ['white', 'green', 'green', 'yellow']
+  const title = ['white', 'green', 'red', 'yellow']
   const turnCube = angle => page.evaluate(a => window.emitCube({
     type: 'GYRO', quaternion: { x: 0, y: 0, z: Math.sin(a / 2), w: Math.cos(a / 2) },
   }), angle)
@@ -476,7 +483,7 @@ test('ready grip sets the gyro reference without changing stickers', async ({ pa
   await expect.poll(sample).toEqual(ready)
   await page.locator('#grip-next').click()
   await page.getByRole('button', { name: 'Back' }).click()
-  await expect.poll(sample).toEqual(ready)
+  await expect.poll(sample).toEqual(title)
   await turnCube(-Math.PI)
   await expect.poll(async () => (await sample())[1]).toBe('red')
   await page.locator('#start').click()
@@ -485,5 +492,5 @@ test('ready grip sets the gyro reference without changing stickers', async ({ pa
   await turnCube(-Math.PI)
   await page.getByRole('button', { name: 'Quit to tracks' }).click()
   await page.getByRole('button', { name: 'Back' }).click()
-  await expect.poll(sample).toEqual(ready)
+  await expect.poll(sample).toEqual(title)
 })

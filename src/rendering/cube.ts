@@ -8,6 +8,11 @@ const Y = new Vector3(0, 1, 0)
 const Z = new Vector3(0, 0, 1)
 const neg = (v: Vector3) => v.clone().negate()
 
+// Grip check looks straight down the front columns from slightly above.
+// The connected title screen retains its three-face view.
+const gripPose = new Euler(.43, 0, 0)
+const titlePose = new Euler(.38, -.53, 0, 'ZXY')
+
 // Normal, right and down in GAN's URFDLB facelet order, viewed face-on.
 const axes = {
   U: [Y, X, Z], R: [X, neg(Z), neg(Y)], F: [Z, X, neg(Y)],
@@ -119,13 +124,13 @@ export class CubeView {
     this.gyro.copy(this.basis).multiply(this.sensor)
   }
 
-  draw(canvas: HTMLCanvasElement, mode: 'demo' | 'live', time: number, reduced: boolean) {
+  draw(canvas: HTMLCanvasElement, mode: 'demo' | 'live' | 'grip', time: number, reduced: boolean) {
     const t = reduced ? 0 : time / 1000
     const pose = mode === 'demo'
       ? new Euler(0.53 + Math.sin(t * 0.65) * 0.06, -0.73 + Math.sin(t * 0.55) * 0.23, 0.14 + Math.sin(t) * 0.045, 'ZXY')
-      : new Euler(0.38, -0.53, 0, 'ZXY')
+      : mode === 'grip' ? gripPose : titlePose
     const rotation = new Quaternion().setFromEuler(pose)
-    if (mode === 'live') rotation.multiply(this.orientation.slerp(this.gyro, 0.25))
+    if (mode !== 'demo') rotation.multiply(this.orientation.slerp(this.gyro, 0.25))
 
     let state = this.facelets
     let cut: Face | undefined
